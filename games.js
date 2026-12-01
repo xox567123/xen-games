@@ -6,6 +6,7 @@ const W=900,H=560,cv=$('gc'),g=cv.getContext('2d');
 let AC;function ac(){AC=AC||new(window.AudioContext||window.webkitAudioContext)();return AC}
 function beep(f,d=.1,ty='square',v=.05,f2){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),gn=AC.createGain();o.type=ty;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2||f,t+d);gn.gain.setValueAtTime(v,t);gn.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(gn).connect(AC.destination);o.start();o.stop(t+d)}
 let NB;function noise(d=.1,v=.1,f1=1000,f2=200,ty='lowpass'){if(!AC)return;if(!NB){NB=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const a=NB.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=R()*2-1}const t=AC.currentTime,s=AC.createBufferSource(),fl=AC.createBiquadFilter(),gn=AC.createGain();s.buffer=NB;fl.type=ty;fl.frequency.setValueAtTime(f1,t);fl.frequency.exponentialRampToValueAtTime(f2,t+d);gn.gain.setValueAtTime(v,t);gn.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(fl).connect(gn).connect(AC.destination);s.start(t,R()*.3);s.stop(t+d)}
+function gLine(g,x1,y1,x2,y2){g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
 function rnd(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 const bestKey=id=>'xen_best_'+id,getBest=id=>+(localStorage.getItem(bestKey(id))||0),setBest=(id,v)=>localStorage.setItem(bestKey(id),v);
 
@@ -415,7 +416,7 @@ reg({id:'asteroid',name:'Rock Blaster',genre:'Shooter',emoji:'☄️',tag:'shoot
 
 /* ---- 15. DEAD WAVE (the 3D FPS, loaded in its own page) ---- */
 reg({id:'deadwave',name:'Dead Wave',genre:'3D Zombie FPS',emoji:'🧟',tag:'shooter',bg:'#05070a',iframe:'deadwave.html',badge:'3D',
- desc:'idk flagship: a first-person zombie survival',
+ desc:'Our flagship: a first-person zombie survival shooter with real guns, a sword and a knife.',
  thumb(g){g.fillStyle='#05070a';g.fillRect(0,0,900,560);g.fillStyle='#13351f';g.fillRect(0,330,900,230);for(let i=0;i<70;i++){g.fillStyle='#fff'+(i%3?'5':'2');g.fillRect(R()*900,R()*300,2,2)}
   for(const x of[250,470,690]){g.fillStyle='#3a7a3f';g.fillRect(x-22,250,44,90);g.fillStyle='#2c5e31';g.fillRect(x-30,280,18,50);g.fillRect(x+12,280,18,50);g.fillStyle='#ff2200';g.fillRect(x-10,268,8,6);g.fillRect(x+4,268,8,6)}
   g.fillStyle='#15171c';g.save();g.translate(640,470);g.rotate(-.2);g.fillRect(0,0,150,40);g.fillRect(120,-10,40,50);g.restore();g.fillStyle='#39e6c3';g.font='900 26px system-ui';g.textAlign='left';g.fillText('DEAD WAVE',40,70)}});
@@ -780,6 +781,291 @@ reg({id:'xenos',name:'XenOS',genre:'Desktop Simulator',emoji:'🖥️',tag:'app'
   makeWin('Terminal',420,250,150,80,appTerminal);
   this.destroy=()=>{timers.forEach(clearInterval);docHandlers.forEach(h=>document.removeEventListener(h[0],h[1]))};
  }});
+
+/* ---- STICKMAN WARS (separate page) ---- */
+reg({id:'stickman',name:'Stickman Wars',genre:'Stickman Survival',emoji:'🥷',tag:'shooter',bg:'#0b0f18',iframe:'stickman.html',badge:'NEW',
+ desc:'Survive stickman waves, buy swords and armor, and take down the boss every 50 waves.'});
+/* ---- WORDLE (separate page) ---- */
+reg({id:'wordle',name:'Wordle',genre:'Word Puzzle',emoji:'🔤',tag:'puzzle',bg:'#121213',iframe:'wordle.html',badge:'NEW',
+ desc:'Guess the hidden five-letter word in six tries. Green, yellow and grey tiles show how close you are.'});
+/* ---- 26. ECHO: Simon-style memory ---- */
+reg({id:'echo',name:'Echo',genre:'Memory',emoji:'🔊',tag:'puzzle',bg:'#0b0f1a',
+ desc:'Watch the pads light up, then repeat the pattern. Each round adds one more step.',
+ hint:'Click the coloured pads in the same order they lit up.',
+ thumb(g){g.fillStyle='#0b0f1a';g.fillRect(0,0,900,560);const c=['#ff4d6d','#39e6c3','#ffe14d','#4da6ff'];[[150,120],[460,120],[150,310],[460,310]].forEach((p,i)=>{g.fillStyle=i===1?'#fff':c[i];rnd(p[0],p[1],290,170,22);g.fill()})},
+ make(api){
+  const PADS=[[150,120,'#ff4d6d','#ff9aab'],[460,120,'#39e6c3','#b6fff0'],[150,310,'#ffe14d','#fff3b0'],[460,310,'#4da6ff','#c4e2ff']];
+  const PW=290,PH=170;
+  let seq,input,phase,showIdx,showT,lit,round,pauseT;
+  const next=()=>{round++;seq.push(Math.floor(Math.random()*4));input=[];phase='show';showIdx=0;showT=.6;lit=-1};
+  function reset(){seq=[];round=0;next()}
+  this.start=reset;
+  this.update=dt=>{
+    if(phase==='show'){
+      showT-=dt;
+      if(showT<=0){
+        if(lit>=0){lit=-1;showT=.25}
+        else if(showIdx<seq.length){lit=seq[showIdx];showIdx++;showT=.5;api.beep(PADS_FREQ[lit],.2,'sine',.05)}
+        else phase='input';
+      }
+    }else if(phase==='pause'){pauseT-=dt;if(pauseT<=0)next()}
+  };
+  const PADS_FREQ=[330,440,520,620];
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||phase!=='input')return;
+    const i=PADS.findIndex(p=>x>p[0]&&x<p[0]+PW&&y>p[1]&&y<p[1]+PH);
+    if(i<0)return;
+    api.beep(PADS_FREQ[i],.2,'sine',.05);
+    if(i!==seq[input.length]){api.over('MISSED!','Round '+round,'Score '+api.getScore());phase='over';return}
+    input.push(i);lit=i;showT=.18;
+    if(input.length===seq.length){api.add(10*round);phase='pause';pauseT=1;lit=-1}
+  };
+  this.render=g=>{
+    PADS.forEach((p,i)=>{
+      const on=lit===i;g.save();if(on){g.shadowColor=p[2];g.shadowBlur=30}
+      g.globalAlpha=on?1:.28;g.fillStyle=on?p[3]:p[2];rnd(p[0],p[1],PW,PH,22);g.fill();g.restore();
+    });
+    g.globalAlpha=1;g.fillStyle='#fff';g.font='800 22px system-ui';g.textAlign='center';
+    const msg=phase==='show'?'Watch…':phase==='input'?'Your turn!':phase==='pause'?'Nice!':'';
+    g.fillText('Round '+round+'  ·  '+msg,W/2,H-30);g.textAlign='left';
+  };
+ }});
+
+/* ---- 27. LANE HOP: Frogger-style crossing ---- */
+reg({id:'lanehop',name:'Lane Hop',genre:'Crossing',emoji:'🐸',tag:'arcade',bg:'#0a1a12',
+ desc:'Hop across the river on logs and dodge the traffic. Every crossing makes it faster.',
+ hint:'Arrow keys or WASD to hop. Ride the logs over the water. You have 3 lives.',
+ thumb(g){g.fillStyle='#0a1a12';g.fillRect(0,0,900,560);const rows=[['#2a7a3a',0],['#1d4fa0',1],['#1d4fa0',2],['#2a7a3a',3],['#3a3f48',4],['#3a3f48',5],['#3a3f48',6],['#2a7a3a',7],['#2a7a3a',8]];rows.forEach(r=>{g.fillStyle=r[0];g.fillRect(0,28+r[1]*56,900,56)});g.fillStyle='#8a5a2b';g.fillRect(40,28+56+8,200,40);g.fillRect(420,28+2*56+8,240,40);g.fillStyle='#e8332b';g.fillRect(300,28+4*56+14,90,28);g.fillStyle='#ffe033';g.fillRect(620,28+5*56+14,90,28);g.fillStyle='#fff';g.beginPath();g.arc(450,28+8*56+28,18,0,TAU);g.fill()},
+ make(api){
+  const COLS=9,CW=100,RH=56,OY=28,ROWS=9;
+  // row 0 = goal grass, 1-2 river, 3 grass, 4-6 road, 7 grass, 8 start
+  const isRiver=r=>r===1||r===2,isRoad=r=>r>=4&&r<=6;
+  let row,px,py,lives,lvl,logs,cars,dead,deadT;
+  const rowY=r=>OY+r*RH;
+  function mkLanes(){
+    logs=[];cars=[];
+    for(const r of[1,2]){const dir=r===1?1:-1;let x=-80;while(x<W+80){const w=rr(120,200);logs.push({r,x,w,v:dir*(50+lvl*6)});x+=w+rr(60,160)}}
+    for(const r of[4,5,6]){const dir=r%2?1:-1;let x=rr(0,200);while(x<W+60){const w=rr(70,100);cars.push({r,x,w,v:dir*(60+lvl*10+r*5),c:['#e8332b','#ffe033','#ff8a3d','#eee'][Math.floor(Math.random()*4)]});x+=w+rr(140,300)}}
+  }
+  function place(){row=8;px=COLS*CW/2;py=rowY(8)+RH/2;}
+  function reset(){lives=3;lvl=1;dead=false;deadT=0;place();mkLanes()}
+  this.start=reset;
+  function die(){if(dead)return;dead=true;deadT=.9;lives--;api.beep(160,.3,'sawtooth',.06,70);}
+  this.key=(c,d)=>{
+    if(!d||dead)return;
+    const cur=Math.round((px-CW/2)/CW);
+    if(c==='ArrowUp'||c==='KeyW'){if(row>0){row--;py=rowY(row)+RH/2;if(row===0){api.add(100);lvl++;place();mkLanes();api.beep(900,.2,'sine',.05,1300);return}api.add(5);api.beep(600,.05)}}
+    else if(c==='ArrowDown'||c==='KeyS'){if(row<8){row++;py=rowY(row)+RH/2}}
+    else if(c==='ArrowLeft'||c==='KeyA'){px=clamp(cur-1,0,COLS-1)*CW+CW/2}
+    else if(c==='ArrowRight'||c==='KeyD'){px=clamp(cur+1,0,COLS-1)*CW+CW/2}
+  };
+  this.update=dt=>{
+    if(dead){deadT-=dt;if(deadT<=0){if(lives<=0){api.over('SPLAT!','Level '+lvl,'Score '+api.getScore());return}dead=false;place()}return}
+    for(const l of logs)l.x+=l.v*dt;
+    for(const l of logs){if(l.v>0&&l.x>W+80)l.x-=W+160+l.w;if(l.v<0&&l.x+l.w<-80)l.x+=W+160+l.w}
+    for(const c of cars)c.x+=c.v*dt;
+    for(const c of cars){if(c.v>0&&c.x>W+60)c.x-=W+140+c.w;if(c.v<0&&c.x+c.w<-60)c.x+=W+140+c.w}
+    if(isRiver(row)){
+      const l=logs.find(l=>l.r===row&&px>l.x&&px<l.x+l.w);
+      if(!l){die();return}
+      px+=l.v*dt;
+    }
+    if(px<-10||px>W+10){die();return}
+    if(isRoad(row)){for(const c of cars)if(c.r===row&&px+20>c.x&&px-20<c.x+c.w){die();return}}
+  };
+  this.render=g=>{
+    for(let r=0;r<ROWS;r++){
+      g.fillStyle=isRiver(r)?'#1d4fa0':isRoad(r)?'#3a3f48':'#2a7a3a';g.fillRect(0,rowY(r),W,RH);
+      if(isRoad(r)){g.fillStyle='#ffffff40';for(let x=0;x<W;x+=60)g.fillRect(x,rowY(r)+RH/2-2,30,4)}
+    }
+    for(const l of logs){g.fillStyle='#8a5a2b';rnd(l.x,rowY(l.r)+8,l.w,RH-16,8);g.fill()}
+    for(const c of cars){g.fillStyle=c.c;rnd(c.x,rowY(c.r)+12,c.w,RH-24,8);g.fill();g.fillStyle='#0008';g.fillRect(c.v>0?c.x+c.w-18:c.x+8,rowY(c.r)+18,10,RH-36)}
+    if(!dead||Math.floor(deadT*10)%2===0){
+      g.fillStyle='#9dff6a';g.beginPath();g.arc(px,py,18,0,TAU);g.fill();
+      g.fillStyle='#063';g.beginPath();g.arc(px-6,py-8,4,0,TAU);g.arc(px+6,py-8,4,0,TAU);g.fill();
+    }
+    g.fillStyle='#fff';g.font='800 16px system-ui';g.textAlign='left';g.fillText('Lives '+'♥'.repeat(Math.max(0,lives)),16,20);
+    g.textAlign='right';g.fillText('Level '+lvl,W-16,20);g.textAlign='left';
+  };
+ }});
+
+/* ---- 28. TAC ATTACK: tic-tac-toe vs an unbeatable CPU ---- */
+reg({id:'tacattack',name:'Tac Attack',genre:'Strategy',emoji:'❌',tag:'strategy',bg:'#0c1222',
+ desc:'Tic-tac-toe against a CPU that never misses. Win rounds to build your score.',
+ hint:'Click an empty square to place your X. The CPU answers with O. Wins are worth 100, draws 25.',
+ thumb(g){g.fillStyle='#0c1222';g.fillRect(0,0,900,560);g.strokeStyle='#39e6c3';g.lineWidth=8;g.lineCap='round';for(const x of[380,520])gLine(g,x,140,x,460);for(const y of[260,340])gLine(g,260,y,640,y);g.strokeStyle='#ff4d6d';g.lineWidth=12;gLine(g,290,170,350,230);gLine(g,350,170,290,230);g.strokeStyle='#4da6ff';g.beginPath();g.arc(560,200,28,0,TAU);g.stroke()},
+ make(api){
+  const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const BX=300,BY=110,CS=100;
+  let board,phase,t,msg,wins,losses,draws;
+  const winner=b=>{for(const[a,c,d]of LINES)if(b[a]&&b[a]===b[c]&&b[a]===b[d])return b[a];return b.every(v=>v)?'draw':null};
+  function minimax(b,isO,depth){
+    const w=winner(b);
+    if(w==='O')return 10-depth;if(w==='X')return depth-10;if(w==='draw')return 0;
+    let best=isO?-Infinity:Infinity;
+    for(let i=0;i<9;i++)if(!b[i]){b[i]=isO?'O':'X';const v=minimax(b,!isO,depth+1);b[i]='';best=isO?Math.max(best,v):Math.min(best,v)}
+    return best;
+  }
+  function cpuMove(){
+    let best=-Infinity,pick=-1;
+    for(let i=0;i<9;i++)if(!board[i]){board[i]='O';const v=minimax(board,false,1);board[i]='';if(v>best){best=v;pick=i}}
+    board[pick]='O';
+  }
+  function newRound(){board=Array(9).fill('');phase='play';msg='Your move (X)'}
+  function reset(){wins=0;losses=0;draws=0;api.setScore(0);newRound()}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||phase!=='play')return;
+    const c=Math.floor((x-BX)/CS),r=Math.floor((y-BY)/CS);
+    if(c<0||c>2||r<0||r>2)return;
+    const i=r*3+c;if(board[i])return;
+    board[i]='X';api.beep(700,.08,'sine',.05);
+    const w=winner(board);
+    if(w){finish(w);return}
+    phase='cpu';t=.45;
+  };
+  function finish(w){
+    if(w==='X'){wins++;api.add(100);msg='You win this round!'}
+    else if(w==='O'){losses++;msg='The CPU wins this round'}
+    else{draws++;api.add(25);msg='Draw'}
+    phase='end';t=1.8;
+  }
+  this.update=dt=>{
+    if(phase==='cpu'){t-=dt;if(t<=0){cpuMove();const w=winner(board);if(w){finish(w)}else{phase='play';msg='Your move (X)'}}}
+    else if(phase==='end'){t-=dt;if(t<=0)newRound()}
+  };
+  function line(g,x1,y1,x2,y2){g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
+  this.render=g=>{
+    g.strokeStyle='#39e6c3';g.lineWidth=8;g.lineCap='round';
+    for(let k=1;k<3;k++){line(g,BX+k*CS,BY+10,BX+k*CS,BY+3*CS-10);line(g,BX+10,BY+k*CS,BX+3*CS-10,BY+k*CS)}
+    for(let i=0;i<9;i++){const c=i%3,r=Math.floor(i/3),cx=BX+c*CS+CS/2,cy=BY+r*CS+CS/2;
+      if(board[i]==='X'){g.strokeStyle='#ff4d6d';g.lineWidth=10;line(g,cx-32,cy-32,cx+32,cy+32);line(g,cx+32,cy-32,cx-32,cy+32)}
+      else if(board[i]==='O'){g.strokeStyle='#4da6ff';g.lineWidth=10;g.beginPath();g.arc(cx,cy,32,0,TAU);g.stroke()}}
+    g.fillStyle='#fff';g.font='800 22px system-ui';g.textAlign='center';
+    g.fillText(msg,W/2,BY+3*CS+50);
+    g.fillStyle='#8da0c0';g.font='700 16px system-ui';g.fillText('Wins '+wins+'   Losses '+losses+'   Draws '+draws,W/2,BY+3*CS+80);g.textAlign='left';
+  };
+ }});
+
+/* ---- 29. CANNON DUEL: 2-player artillery ---- */
+reg({id:'cannon',name:'Cannon Duel',genre:'2-Player Artillery',emoji:'💥',tag:'2player',bg:'#0b1424',
+ desc:'Two cannons, one keyboard, rolling hills. Adjust the angle and power, then blast your rival first.',
+ hint:'P1 (left): A/D angle, W/S power, F fire.   P2 (right): ← → angle, ↑ ↓ power, Enter fire. First to 3 rounds wins.',
+ thumb(g){g.fillStyle='#0b1424';g.fillRect(0,0,900,560);g.fillStyle='#3a5a2a';g.beginPath();g.moveTo(0,400);for(let x=0;x<=900;x+=30)g.lineTo(x,400-Math.sin(x*.012)*40);g.lineTo(900,560);g.lineTo(0,560);g.fill();g.fillStyle='#39e6c3';g.fillRect(140,330,70,30);g.fillStyle='#ff4d6d';g.fillRect(690,330,70,30);g.fillStyle='#ffe14d';g.beginPath();g.arc(430,240,12,0,TAU);g.fill()},
+ make(api){
+  const TX=[120,780];const MAXH=0;
+  let ys,ang,pow,turn,shot,wind,rounds,hit,msg,lastBoom,wins;
+  function genTerrain(){ys=new Float32Array(W+2);const b=H*.66,ph=Math.random()*6;for(let x=0;x<=W;x++)ys[x]=b-Math.sin(x*.009+ph)*40-Math.sin(x*.031+ph*2)*14}
+  const ground=x=>ys[clamp(Math.round(x),0,W)];
+  function newRound(){genTerrain();ang=[45,135];pow=[55,55];turn=0;shot=null;wind=Math.round((Math.random()-.5)*80);msg='Round '+(rounds+1)+' · wind '+(wind>0?'→ ':'← ')+Math.abs(wind)}
+  function reset(){wins=[0,0];rounds=0;api.setScore(0);newRound()}
+  this.start=reset;
+  function fire(){
+    if(shot)return;
+    const a=ang[turn]*Math.PI/180,v=pow[turn]*6;
+    const dir=turn===0?1:-1;
+    shot={x:TX[turn]+dir*30,y:ground(TX[turn])-30,vx:Math.cos(a)*v*dir,vy:-Math.sin(a)*v,t:0,by:turn};
+    api.beep(180,.25,'sawtooth',.06,60);
+  }
+  this.key=(c,d)=>{
+    if(!d||shot||msg==='')return;
+    if(c==='KeyA')ang[0]=clamp(ang[0]-1,5,175);if(c==='KeyD')ang[0]=clamp(ang[0]+1,5,175);
+    if(c==='KeyW')pow[0]=clamp(pow[0]+2,10,100);if(c==='KeyS')pow[0]=clamp(pow[0]-2,10,100);
+    if(c==='KeyF'&&turn===0)fire();
+    if(c==='ArrowLeft')ang[1]=clamp(ang[1]-1,5,175);if(c==='ArrowRight')ang[1]=clamp(ang[1]+1,5,175);
+    if(c==='ArrowUp')pow[1]=clamp(pow[1]+2,10,100);if(c==='ArrowDown')pow[1]=clamp(pow[1]-2,10,100);
+    if(c==='Enter'&&turn===1)fire();
+  };
+  function boom(x,y,r){
+    lastBoom={x,y,r,t:.4};
+    api.beep(80,.5,'sawtooth',.08,30);
+    for(let i=Math.max(0,Math.floor(x-r));i<=Math.min(W,Math.ceil(x+r));i++){
+      const dx=i-x,h=Math.sqrt(Math.max(0,r*r-dx*dx));ys[i]=Math.max(ys[i],y+h);
+    }
+  }
+  function endRound(winner){
+    if(winner===null){msg='Miss! Turn passes';shot=null;turn=1-turn;return}
+    wins[winner]++;api.add(100);rounds++;
+    if(wins[0]>=3||wins[1]>=3){api.over((wins[0]>=3?'PLAYER 1':'PLAYER 2')+' WINS!',wins[0]+' – '+wins[1],'Score '+api.getScore());return}
+    msg=(winner===0?'Player 1':'Player 2')+' hits!';shot=null;
+    msg='Hit! Next round soon…';
+    setTimeout(newRound,1800);
+  }
+  this.update=dt=>{
+    if(lastBoom){lastBoom.t-=dt;if(lastBoom.t<=0)lastBoom=null}
+    if(!shot)return;
+    shot.t+=dt;
+    shot.vx+=wind*.6*dt;shot.vy+=260*dt;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
+    if(shot.x<-50||shot.x>W+50){endRound(null);return}
+    if(shot.y>=ground(shot.x)||shot.y>H){
+      boom(shot.x,Math.min(shot.y,ground(shot.x)),34);
+      let hitP=null;
+      for(let p=0;p<2;p++){const tx=TX[p],ty=ground(tx)-12;if(Math.hypot(shot.x-tx,shot.y-ty)<40){hitP=p}}
+      if(hitP!==null&&hitP!==shot.by){endRound(shot.by)}
+      else{shot=null;turn=1-turn;msg=(turn===0?'Player 1':'Player 2')+'\'s turn'}
+    }
+  };
+  this.render=g=>{
+    g.fillStyle='#2f6b35';g.beginPath();g.moveTo(0,H);
+    for(let x=0;x<=W;x+=4)g.lineTo(x,ys[Math.min(W,x)]);
+    g.lineTo(W,H);g.closePath();g.fill();
+    g.fillStyle='#6b4f2a';g.beginPath();g.moveTo(0,H);for(let x=0;x<=W;x+=4)g.lineTo(x,ys[Math.min(W,x)]+14);g.lineTo(W,H);g.fill();
+    for(let p=0;p<2;p++){
+      const tx=TX[p],ty=ground(tx),col=p?'#ff4d6d':'#39e6c3',d=p?-1:1,a=ang[p]*Math.PI/180;
+      g.fillStyle=col;g.fillRect(tx-30,ty-22,60,22);
+      g.strokeStyle=col;g.lineWidth=8;g.beginPath();g.moveTo(tx,ty-22);g.lineTo(tx+Math.cos(a)*d*34,ty-22-Math.sin(a)*34);g.stroke();
+      g.fillStyle='#fff';g.font='700 14px system-ui';g.textAlign='center';g.fillText('P'+(p+1)+'  '+ang[p]+'°  ·  power '+pow[p],tx,ty-34);
+      if(turn===p&&!shot){g.strokeStyle='#ffe14d';g.lineWidth=2;g.strokeRect(tx-34,ty-44,68,58)}
+    }
+    if(shot){g.fillStyle='#ffe14d';g.beginPath();g.arc(shot.x,shot.y,6,0,TAU);g.fill()}
+    if(lastBoom){g.fillStyle='rgba(255,170,60,'+(lastBoom.t*2)+')';g.beginPath();g.arc(lastBoom.x,lastBoom.y,lastBoom.r*(1.4-lastBoom.t),0,TAU);g.fill()}
+    g.fillStyle='#fff';g.font='800 18px system-ui';g.textAlign='center';g.fillText(msg,W/2,36);
+    g.fillStyle='#8da0c0';g.font='700 15px system-ui';g.fillText('P1 '+wins[0]+'  –  '+wins[1]+' P2',W/2,62);g.textAlign='left';
+  };
+ }});
+
+/* ---- 30. TYPING BLITZ: type the falling words ---- */
+reg({id:'typing',name:'Typing Blitz',genre:'Typing',emoji:'⌨️',tag:'arcade',bg:'#0d1020',
+ desc:'Words rain down the screen. Type each one before it hits the bottom.',
+ hint:'Type the falling word exactly and it disappears. Don’t let 3 words reach the floor.',
+ thumb(g){g.fillStyle='#0d1020';g.fillRect(0,0,900,560);const ws=[['rocket',150,120],['castle',520,220],['comet',260,330],['planet',640,400]];g.font='800 34px system-ui';g.textAlign='center';ws.forEach((w,i)=>{g.fillStyle=['#39e6c3','#ffe14d','#ff7ac8','#4da6ff'][i];g.fillText(w[0],w[1]+60,w[2]+30)});g.fillStyle='#1a2238';g.fillRect(200,470,500,50);g.fillStyle='#fff';g.fillText('pla',450,505)},
+ make(api){
+  const WORDS=['cat','dog','jump','pixel','laser','comet','castle','dragon','shadow','window','coffee','orbit','jungle','thunder','magnet','puzzle','rhythm','galaxy','planet','rocket','garden','bright','ninja','zombie'];
+  let words,buf,lives,lvl,spawnT,done,floorY;
+  floorY=0;
+  function reset(){words=[];buf='';lives=3;lvl=1;spawnT=0;done=0;api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{
+    if(!d)return;
+    if(c==='Backspace'){buf=buf.slice(0,-1);return}
+    if(c.startsWith('Key')&&c.length===4){buf+=c.slice(3).toLowerCase();if(buf.length>20)buf=buf.slice(-20);
+      const i=words.findIndex(w=>w.t===buf);
+      if(i>=0){api.add(words[i].t.length*10+lvl*5);words.splice(i,1);buf='';done++;api.beep(1000,.06,'sine',.05);if(done%5===0)lvl++}
+      else if(!words.some(w=>w.t.startsWith(buf))){api.beep(200,.05,'square',.03)}
+    }
+  };
+  this.update=dt=>{
+    spawnT-=dt;
+    if(spawnT<=0){spawnT=Math.max(.9,2.2-lvl*.15);const t=WORDS[Math.floor(Math.random()*WORDS.length)];words.push({t,x:rr(70,W-220),y:-30,v:30+lvl*9})}
+    for(const w of words)w.y+=w.v*dt;
+    floorY=H-70;
+    for(let i=words.length-1;i>=0;i--){
+      if(words[i].y>floorY){words.splice(i,1);lives--;api.beep(160,.3,'sawtooth',.06,70);
+        if(lives<=0){api.over('OVERRUN','Words typed: '+done,'Score '+api.getScore());return}}
+    }
+  };
+  this.render=g=>{
+    g.strokeStyle='#ff4d6d';g.lineWidth=3;g.setLineDash([10,8]);g.beginPath();g.moveTo(0,floorY);g.lineTo(W,floorY);g.stroke();g.setLineDash([]);
+    g.font='800 34px system-ui';g.textAlign='left';
+    for(const w of words){const ok=buf.length&&w.t.startsWith(buf);
+      g.fillStyle=ok?'#39e6c3':'#fff';g.fillText(w.t,w.x,w.y+24)}
+    g.fillStyle='#1a2238';rnd(150,H-58,600,48,10);g.fill();
+    g.fillStyle='#39e6c3';g.font='800 26px ui-monospace,monospace';g.textAlign='center';g.fillText(buf+'|',W/2,H-24);
+    g.fillStyle='#fff';g.font='800 16px system-ui';g.textAlign='left';g.fillText('Lives '+'♥'.repeat(Math.max(0,lives)),16,28);
+    g.textAlign='right';g.fillText('Level '+lvl+'   Typed '+done,W-16,28);g.textAlign='left';
+  };
+ }});
+
 
 /* ======================================================= HUB ======================================================= */
 const grid=$('grid'),filterBox=$('filters');
