@@ -47,6 +47,7 @@ footer{max-width:1120px;margin:0 auto;padding:30px 20px 50px;color:var(--muted);
 #stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #stage canvas{background:#0a0e18;touch-action:none;max-width:100%;max-height:100%}
 #frameWrap{position:absolute;inset:0;display:none}#frameWrap iframe{width:100%;height:100%;border:0}
+#domLayer{position:absolute;inset:0;display:none;overflow:hidden;background:#0a0e18}
 #ovl{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#05070ccc;text-align:center;padding:20px}
 #ovl h2{margin:0;font:900 40px system-ui}#ovl p{margin:0;color:var(--muted)}
 .hint{color:var(--muted);font-size:13px;max-width:520px}
@@ -75,6 +76,7 @@ footer{max-width:1120px;margin:0 auto;padding:30px 20px 50px;color:var(--muted);
 <div id="stage">
 <canvas id="gc" width="900" height="560"></canvas>
 <div id="frameWrap"><iframe id="frame" allow="autoplay; fullscreen; pointer-lock"></iframe></div>
+<div id="domLayer"></div>
 <div id="ovl"><h2 id="ovlTitle"></h2><p id="ovlMsg"></p><div class="hint" id="ovlHint"></div><button class="pbtn hot" id="ovlBtn">PLAY</button></div>
 </div></div>
 <script src="games.js"></script>
