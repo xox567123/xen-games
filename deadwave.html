@@ -2,7 +2,6 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DEAD WAVE - FPS Zombie Survival</title>
 <style>
-body:not(.ok) #hud,body:not(.ok) #ov{display:none}
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05070a;color:#eee;font:14px system-ui,sans-serif}
 canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none}#hud div{position:fixed}
 #hp{left:16px;top:16px;width:220px;height:16px;background:#0008;border:1px solid #fff4}#hp i,#spin i{display:block;height:100%;background:#d33;width:100%}
@@ -21,12 +20,6 @@ canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none}#hud div{po
 #hm{left:50%;top:50%;width:24px;height:24px;margin:-12px;opacity:0}
 #hm:before,#hm:after{content:'';position:absolute;left:11px;top:0;width:2px;height:24px;background:linear-gradient(#fff 0 35%,transparent 35% 65%,#fff 65%);transform:rotate(45deg)}#hm:after{transform:rotate(-45deg)}
 #hm.k:before,#hm.k:after{background:linear-gradient(#f33 0 35%,transparent 35% 65%,#f33 65%)}
-#sess{left:16px;top:38px;font:700 13px system-ui;text-shadow:0 0 6px #000}
-#lock{position:fixed;inset:0;z-index:50;background:#05070a;display:none;align-items:center;justify-content:center}
-#lock .box{display:flex;flex-direction:column;align-items:center;gap:12px;padding:32px 40px;background:#10141c;border:1px solid #fff2;border-radius:10px}
-#lock h2{margin:0;font:900 36px system-ui;color:#c33;letter-spacing:.08em}#lock p{margin:0}#lockmsg{color:#f66;min-height:1.2em}
-#lock input{font:700 24px system-ui;width:200px;padding:10px;text-align:center;letter-spacing:.3em;background:#05070a;color:#eee;border:1px solid #fff4;border-radius:6px}
-#lock button{font:700 16px system-ui;padding:10px 32px;background:#c33;color:#fff;border:0;border-radius:6px;cursor:pointer}
 .shake{animation:sh .35s}@keyframes sh{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 #banner{left:50%;top:30%;transform:translateX(-50%);font:900 56px system-ui;opacity:0;text-shadow:0 0 20px #f00;white-space:nowrap}
 @keyframes bn{0%{opacity:0;transform:translateX(-50%) scale(1.4)}15%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
@@ -34,31 +27,16 @@ canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none}#hud div{po
 #ov{position:fixed;inset:0;background:#000b;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;line-height:1.6}
 #ov h1{font:900 64px system-ui;margin:0;color:#c33;letter-spacing:.08em}#ov button{font:700 18px system-ui;padding:12px 36px;background:#c33;color:#fff;border:0;cursor:pointer}
 </style></head><body>
-<div id="hud"><div id="hp"><i id="hpi"></i></div><div id="sess"></div><div id="wave"></div><div id="score"></div><div id="spin"><i id="spi"></i><b>SPIN MOVE [E]</b></div><div id="ammo"></div><div id="shop"></div><div id="xh"><i></i><i></i><i></i><i></i><i></i></div><div id="hm"></div><div id="banner"></div><div id="vig"></div></div>
-<div id="lock"><div class="box"><h2>DEAD WAVE</h2><p>Enter access code</p><input id="code" type="password" inputmode="numeric" autocomplete="off" spellcheck="false"><button id="unlock">UNLOCK</button><p id="lockmsg"></p></div></div>
+<div id="hud"><div id="hp"><i id="hpi"></i></div><div id="wave"></div><div id="score"></div><div id="spin"><i id="spi"></i><b>SPIN MOVE [E]</b></div><div id="ammo"></div><div id="shop"></div><div id="xh"><i></i><i></i><i></i><i></i><i></i></div><div id="hm"></div><div id="banner"></div><div id="vig"></div></div>
 <div id="ov"><h1>DEAD WAVE</h1><p id="msg">First-person zombie survival. Zombies get faster, tougher and nastier every round.<br><b>WASD</b> move &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump &nbsp; <b>Mouse</b> look &nbsp; <b>Left click</b> shoot / slash<br><b>Right click</b> (hold): aim down sights &nbsp; <b>E</b>: SPIN MOVE - dash and launch every zombie around you<br><b>1</b> pistol &nbsp; <b>2</b> sword &nbsp; <b>3</b> assault rifle (full auto) &nbsp; <b>4</b> pump shotgun &nbsp; <b>5</b> combat knife &nbsp; (or mouse wheel)<br><b>R</b> reload<br>Zombies drop coins: <b>B</b> ammo for current gun &nbsp; <b>H</b> health &nbsp; <b>U</b> melee upgrade</p><button id="go">PLAY</button><div id="mpBox" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;align-items:center"><button id="hostBtn" style="background:#2a7a4a">HOST CO-OP</button><div><input id="joinCode" maxlength="4" placeholder="CODE" style="width:120px;padding:8px;font:700 18px system-ui;text-align:center;letter-spacing:.2em;text-transform:uppercase;background:#05070a;color:#fff;border:1px solid #fff6;border-radius:6px"> <button id="joinBtn" style="background:#2a5fa0">JOIN</button></div><p id="mpStatus" style="font-size:14px;min-height:1.2em;margin:4px 0"></p></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-// ===== ACCESS LOCK: the code itself is not stored here, only a scrambled fingerprint of it =====
-// Each line below is one access code with its own time limit (min = minutes). Make lines with code-maker.html.
-// Paste new lines inside the list; delete a line to switch that code off.
-const LK=[
-{s:'dw-7f3k|',fp:2302616733372398,min:15,note:'owner'},
-];
-const cyrb53=(str,seed=0)=>{let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;for(let i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507);h1^=Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507);h2^=Math.imul(h1^(h1>>>13),3266489909);return 4294967296*(2097151&h2)+(h1>>>0)};
-let unlockedUntil=0,started=false,lockWait=0;
-const lockEl=document.getElementById('lock'),codeEl=document.getElementById('code'),lockMsg=document.getElementById('lockmsg'),sessEl=document.getElementById('sess');
-function showLock(msg){lockEl.style.display='flex';lockMsg.textContent=msg||'';codeEl.value='';setTimeout(()=>codeEl.focus(),50)}
-function tryUnlock(){if(Date.now()<lockWait)return;const v=codeEl.value.trim();codeEl.value='';
- const hit=v&&LK.find(c=>cyrb53(c.s+v)===c.fp);if(hit){unlockedUntil=Date.now()+hit.min*60000;lockEl.style.display='none';document.body.classList.add('ok');if(!started){started=true;startGame()}}
- else{lockWait=Date.now()+1000;lockMsg.textContent='Wrong code';lockEl.querySelector('.box').classList.remove('shake');void lockEl.offsetWidth;lockEl.querySelector('.box').classList.add('shake');codeEl.disabled=true;setTimeout(()=>{codeEl.disabled=false;codeEl.focus()},1000)}}
-document.getElementById('unlock').onclick=tryUnlock;codeEl.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')tryUnlock()});codeEl.addEventListener('keyup',e=>e.stopPropagation());
-setInterval(()=>{if(!started||lockEl.style.display==='flex')return;const left=unlockedUntil-Date.now();
- if(left<=0){window.onSessionExpire&&window.onSessionExpire();showLock('Time is up - enter the code to keep playing')}
- else{const m=Math.floor(left/60000),sec=Math.floor(left/1000)%60;sessEl.textContent='Time left '+m+':'+String(sec).padStart(2,'0');sessEl.style.color=left<60000?'#f55':''}},250);
-showLock();
-
+// ===== PREMIUM CHECK: Dead Wave needs a premium pass (redeemed on the XEN GAMES arcade) =====
+(function(){let u=0;try{u=+localStorage.getItem('xen_premium_until')||0}catch(e){}
+ if(Date.now()<u)return;
+ document.getElementById('ov').innerHTML='<h1>DEAD WAVE</h1><p>Dead Wave is a premium game.</p><p><a href="index.html" style="color:#39e6c3">Redeem a premium code at the XEN GAMES arcade</a>, then come back and refresh.</p>';
+ throw new Error('premium required');})();
 function startGame(){
 
 const $=id=>document.getElementById(id),R=Math.random,TAU=Math.PI*2,V=THREE.Vector3,G=26,ARENA=48,SPIN=.6,EYE=1.62,RL=2,SW=.5;
@@ -302,7 +280,7 @@ function die(){state='dead';P.alive=false;document.exitPointerLock&&document.exi
 // Connection settings: STUN finds the direct route, TURN relays the connection when the direct route is blocked (TCP on port 443 gets through most firewalls)
 // YOUR Render server address (no https://). Example: xen-peer.onrender.com
 // Until you change it, the game uses the free public matching server instead.
-const PEER_OWN='YOUR-APP-NAME.onrender.com';
+const PEER_OWN='xen-games.onrender.com';
 const PEER_CFG={...(PEER_OWN.startsWith('YOUR-APP')?{}:{host:PEER_OWN,port:443,path:'/peerjs',secure:true}),config:{iceServers:[
   {urls:'stun:stun.relay.metered.ca:80'},
   {urls:'turn:global.relay.metered.ca:80',username:'f14d42b8c996172e904c37d4',credential:'cE2RHf5eyPpNCE85'},
@@ -580,4 +558,5 @@ let last=performance.now();
 if(state==='play')update(dt);else if(state==='menu'){time+=dt;cam.position.set(Math.cos(time*.2)*30,12,Math.sin(time*.2)*30);cam.lookAt(0,2,0)}
 renderer.clear();renderer.render(scene,cam);if(state!=='menu'){renderer.clearDepth();renderer.render(vScene,vCam)}})(last);
 }
+startGame();
 </script></body></html>
