@@ -317,25 +317,43 @@ reg({id:'memory',name:'Memory Flip',genre:'Cards',emoji:'🃏',tag:'puzzle',bg:'
 
 /* ---- 10. PONG ARENA ---- */
 reg({id:'pong',name:'Pong Arena',genre:'Classic',emoji:'🏓',tag:'arcade',bg:'#07110e',
- desc:'You versus a sharp CPU. First to 7 takes the arena.',hint:'Move the mouse or ↑ ↓ to control your paddle. First to 7 wins.',
+ desc:'You versus a sharp CPU. First to 7 takes the arena. Choose Easy, Medium or Hard.',hint:'Press 1 Easy · 2 Medium · 3 Hard, then Space to start. Move the mouse or ↑ ↓ to control your paddle.',
  thumb(g){g.fillStyle='#07110e';g.fillRect(0,0,900,560);g.strokeStyle='#ffffff30';g.lineWidth=4;g.setLineDash([16,16]);g.beginPath();g.moveTo(450,0);g.lineTo(450,560);g.stroke();g.setLineDash([]);g.fillStyle='#39e6c3';g.fillRect(40,220,16,120);g.fillStyle='#ff4d6d';g.fillRect(844,180,16,120);g.fillStyle='#fff';g.beginPath();g.arc(450,280,12,0,TAU);g.fill()},
- make(api){let py,ay,ball,ps,as,serve;
-  function srv(dir){ball={x:W/2,y:H/2,vx:dir*340,vy:rr(-160,160)};serve=.6}
+ make(api){
+  // difficulty: how fast the CPU paddle moves, how far off its aim can be, and how fast the ball starts
+  const LEVELS={1:{name:'Easy',aiSpeed:200,aiErr:80,serve:260,speedUp:1.03},2:{name:'Medium',aiSpeed:300,aiErr:30,serve:340,speedUp:1.05},3:{name:'Hard',aiSpeed:440,aiErr:0,serve:380,speedUp:1.08}};
+  const MAX_BALL=820;
+  let level=2,py,ay,ball,ps,as,serve,aiAim;
+  function newAim(){aiAim=(R()*2-1)*LEVELS[level].aiErr}
+  function srv(dir){const s=LEVELS[level].serve;ball={x:W/2,y:H/2,vx:dir*s,vy:rr(-160,160)*(s/340)};serve=.6;newAim()}
   function reset(){py=H/2;ay=H/2;ps=0;as=0;srv(R()<.5?1:-1);api.setScore(0)}
   this.start=reset;
+  // Difficulty can be changed only while the start/game-over screen is showing
+  this.key=(c,d)=>{
+    if(!d)return;
+    const n={Digit1:1,Digit2:2,Digit3:3}[c];
+    if(n&&$('ovl').style.display==='flex'){level=n;$('ovlHint').textContent='Difficulty: '+LEVELS[n].name+'. Press Space to start.';beep(600,.05,'sine',.04)}
+  };
   this.pointer=(x,y)=>{py=clamp(y,60,H-60)};
-  this.update=dt=>{if(keys.ArrowUp||keys.KeyW)py=clamp(py-460*dt,60,H-60);if(keys.ArrowDown||keys.KeyS)py=clamp(py+460*dt,60,H-60);
-   ay+=clamp((ball.y-ay),-300*dt,300*dt)*(.7+as*.02);ay=clamp(ay,60,H-60);
-   if(serve>0){serve-=dt;return}ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
-   if(ball.y<10){ball.y=10;ball.vy*=-1;beep(500,.04)}if(ball.y>H-10){ball.y=H-10;ball.vy*=-1;beep(500,.04)}
-   if(ball.x<64&&ball.x>44&&Math.abs(ball.y-py)<64){ball.x=64;ball.vx=Math.abs(ball.vx)*1.06;ball.vy+=(ball.y-py)*3;beep(700,.05,'square',.05,1000)}
-   if(ball.x>W-64&&ball.x<W-44&&Math.abs(ball.y-ay)<64){ball.x=W-64;ball.vx=-Math.abs(ball.vx)*1.06;ball.vy+=(ball.y-ay)*3;beep(700,.05,'square',.05,1000)}
-   if(ball.x<0){as++;beep(200,.2,'sawtooth',.05,80);chk(-1)}if(ball.x>W){ps++;api.setScore(ps*100);beep(900,.15,'sine',.05,1300);chk(1)}};
-  function chk(dir){if(ps>=7||as>=7){api.setScore(ps*100+(ps>as?500:0));api.over(ps>as?'YOU WIN! 🏆':'CPU WINS',ps+' – '+as,'Score '+api.getScore())}else srv(dir)}
+  this.update=dt=>{
+    const L=LEVELS[level];
+    if(keys.ArrowUp||keys.KeyW)py=clamp(py-460*dt,60,H-60);
+    if(keys.ArrowDown||keys.KeyS)py=clamp(py+460*dt,60,H-60);
+    // CPU paddle chases the ball at its level's speed, with some aiming error on Easy
+    ay+=clamp(ball.y+aiAim-ay,-L.aiSpeed*dt,L.aiSpeed*dt);ay=clamp(ay,60,H-60);
+    if(serve>0){serve-=dt;return}
+    ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
+    if(ball.y<10){ball.y=10;ball.vy*=-1;beep(500,.04)}if(ball.y>H-10){ball.y=H-10;ball.vy*=-1;beep(500,.04)}
+    if(ball.x<64&&ball.x>44&&Math.abs(ball.y-py)<64){ball.x=64;ball.vx=Math.min(MAX_BALL,Math.abs(ball.vx)*L.speedUp);ball.vy+=(ball.y-py)*3;beep(700,.05,'square',.05,1000)}
+    if(ball.x>W-64&&ball.x<W-44&&Math.abs(ball.y-ay)<64){ball.x=W-64;ball.vx=-Math.min(MAX_BALL,Math.abs(ball.vx)*L.speedUp);ball.vy+=(ball.y-ay)*3;newAim();beep(700,.05,'square',.05,1000)}
+    if(ball.x<0){as++;beep(200,.2,'sawtooth',.05,80);chk(-1)}if(ball.x>W){ps++;api.setScore(ps*100);beep(900,.15,'sine',.05,1300);chk(1)}
+  };
+  function chk(dir){if(ps>=7||as>=7){api.setScore(ps*100+(ps>as?500:0));api.over(ps>as?'YOU WIN! 🏆':'CPU WINS',ps+' – '+as,'Score '+api.getScore()+' · '+LEVELS[level].name)}else srv(dir)}
   this.render=g=>{g.strokeStyle='#ffffff20';g.lineWidth=4;g.setLineDash([16,18]);g.beginPath();g.moveTo(W/2,0);g.lineTo(W/2,H);g.stroke();g.setLineDash([]);
    g.fillStyle='#39e6c3';rnd(44,py-60,16,120,8);g.fill();g.fillStyle='#ff4d6d';rnd(W-60,ay-60,16,120,8);g.fill();
    g.save();g.shadowColor='#fff';g.shadowBlur=14;g.fillStyle='#fff';g.beginPath();g.arc(ball.x,ball.y,11,0,TAU);g.fill();g.restore();
-   g.fillStyle='#ffffff30';g.font='900 70px system-ui';g.textAlign='center';g.fillText(ps,W/2-80,80);g.fillText(as,W/2+80,80);g.textAlign='left'};
+   g.fillStyle='#ffffff30';g.font='900 70px system-ui';g.textAlign='center';g.fillText(ps,W/2-80,80);g.fillText(as,W/2+80,80);
+   g.fillStyle='#8da0c0';g.font='700 14px system-ui';g.fillText(LEVELS[level].name,W/2,H-16);g.textAlign='left'};
  }});
 
 /* ---- 11. BLOCK DROP (tetromino) ---- */
