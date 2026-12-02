@@ -1067,6 +1067,1668 @@ reg({id:'typing',name:'Typing Blitz',genre:'Typing',emoji:'⌨️',tag:'arcade',
  }});
 
 
+/* ---- MINESWEEPER ---- */
+reg({id:'mines',name:'Minesweeper',genre:'Puzzle',emoji:'💣',tag:'puzzle',bg:'#0d1420',
+ desc:'Clear the field without hitting a mine. Numbers tell you how many mines touch each square.',
+ hint:'Click to reveal. Press F to switch to flag mode, then click squares to flag them.',
+ make(api){
+  const C=12,RW=8,CS=64,OX=(W-C*CS)/2,OY=50,MINES=14;
+  let cells,first,flagMode,over;
+  function reset(){cells=Array.from({length:C*RW},()=>({m:false,o:false,f:false,n:0}));first=true;flagMode=false;over=false;api.setScore(0)}
+  this.start=reset;
+  function place(safe){
+    let n=0;while(n<MINES){const i=Math.floor(Math.random()*C*RW);if(i===safe||cells[i].m)continue;cells[i].m=true;n++}
+    for(let i=0;i<C*RW;i++){const x=i%C,y=(i/C)|0;let k=0;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if((dx||dy)&&X>=0&&Y>=0&&X<C&&Y<RW&&cells[Y*C+X].m)k++}
+      cells[i].n=k}
+  }
+  function reveal(i){
+    if(over)return;const c=cells[i];if(c.o||c.f)return;c.o=true;
+    if(c.m){over=true;for(const q of cells)if(q.m)q.o=true;api.over('BOOM!','You hit a mine',' Score '+api.getScore());return}
+    api.add(2);
+    if(c.n===0){const x=i%C,y=(i/C)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<C&&Y<RW)reveal(Y*C+X)}}
+    if(!over&&cells.every(q=>q.m||q.o)){over=true;api.add(200);api.over('CLEARED!','Every safe square found','Score '+api.getScore())}
+  }
+  this.key=(c,d)=>{if(d&&c==='KeyF')flagMode=!flagMode};
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||over)return;
+    const cx=Math.floor((x-OX)/CS),cy=Math.floor((y-OY)/CS);if(cx<0||cy<0||cx>=C||cy>=RW)return;
+    const i=cy*C+cx;
+    if(flagMode){if(!cells[i].o)cells[i].f=!cells[i].f;return}
+    if(first){place(i);first=false}
+    reveal(i);
+  };
+  this.update=()=>{};
+  const NUMC=['','#4da6ff','#39e6c3','#ff4d6d','#b06dff','#ffb24d','#ff7ac8','#ffe14d','#ffffff'];
+  this.render=g=>{
+    g.font='bold 26px system-ui';g.textAlign='center';g.textBaseline='middle';
+    for(let i=0;i<C*RW;i++){const c=cells[i],x=OX+(i%C)*CS,y=OY+((i/C)|0)*CS;
+      g.fillStyle=c.o?'#1a2236':'#2c3d5e';rnd(x+2,y+2,CS-4,CS-4,6);g.fill();
+      if(c.o&&c.m){g.fillStyle='#ff3b3b';g.beginPath();g.arc(x+CS/2,y+CS/2,16,0,TAU);g.fill()}
+      else if(c.o&&c.n){g.fillStyle=NUMC[c.n];g.fillText(c.n,x+CS/2,y+CS/2+2)}
+      else if(!c.o&&c.f){g.fillStyle='#ff4d6d';g.fillText('⚑',x+CS/2,y+CS/2+2)}
+    }
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.textAlign='left';
+    g.fillText('Mines: '+MINES+'   Flag mode: '+(flagMode?'ON (press F)':'off'),OX,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- LIGHTS OUT ---- */
+reg({id:'lightsout',name:'Lights Out',genre:'Puzzle',emoji:'💡',tag:'puzzle',bg:'#0a0a14',
+ desc:'Turn off every light. Tapping a square also flips its neighbours. Find the fewest taps.',
+ hint:'Click a square to flip it and the squares next to it. Every light off wins.',
+ make(api){
+  const N=5,CS=86,OX=(W-N*CS)/2,OY=110;
+  let on,moves,solved;
+  function tap(i){const x=i%N,y=(i/N)|0;for(const[dx,dy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<N&&Y<N)on[Y*N+X]=!on[Y*N+X]}}
+  function reset(){on=Array(N*N).fill(false);for(let k=0;k<12;k++)tap(Math.floor(Math.random()*N*N));moves=0;solved=false;api.setScore(1000)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||solved)return;
+    const cx=Math.floor((x-OX)/CS),cy=Math.floor((y-OY)/CS);if(cx<0||cy<0||cx>=N||cy>=N)return;
+    tap(cy*N+cx);moves++;api.beep(500+moves*8,.06,'sine',.04);api.setScore(Math.max(0,1000-moves*10));
+    if(on.every(v=>!v)){solved=true;api.over('SOLVED!','In '+moves+' taps','Score '+api.getScore())}
+  };
+  this.update=()=>{};
+  this.render=g=>{
+    for(let i=0;i<N*N;i++){const x=OX+(i%N)*CS,y=OY+((i/N)|0)*CS;
+      g.fillStyle=on[i]?'#ffe14d':'#1c2238';g.save();if(on[i]){g.shadowColor='#ffe14d';g.shadowBlur=18}
+      rnd(x+5,y+5,CS-10,CS-10,12);g.fill();g.restore()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';g.fillText('Taps: '+moves,W/2,70);g.textAlign='left';
+  };
+ }});
+
+/* ---- SLIDING PUZZLE (15-puzzle) ---- */
+reg({id:'slide15',name:'Sliding 15',genre:'Puzzle',emoji:'🔢',tag:'puzzle',bg:'#0f1424',
+ desc:'Slide the numbered tiles into order. The blank space is your only way to move.',
+ hint:'Click a tile next to the empty square to slide it. Arrange 1–15 in order.',
+ make(api){
+  const N=4,CS=110,OX=(W-N*CS)/2,OY=70;
+  let t,moves,done;
+  const blank=()=>t.indexOf(0);
+  function reset(){t=[];for(let i=1;i<N*N;i++)t.push(i);t.push(0);
+    // shuffle by random legal slides so the puzzle is always solvable
+    let b=N*N-1;for(let k=0;k<200;k++){const x=b%N,y=(b/N)|0;const opts=[];if(x>0)opts.push(b-1);if(x<N-1)opts.push(b+1);if(y>0)opts.push(b-N);if(y<N-1)opts.push(b+N);
+      const nb=opts[Math.floor(Math.random()*opts.length)];t[b]=t[nb];t[nb]=0;b=nb}
+    moves=0;done=false;api.setScore(500)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||done)return;
+    const cx=Math.floor((x-OX)/CS),cy=Math.floor((y-OY)/CS);if(cx<0||cy<0||cx>=N||cy>=N)return;
+    const i=cy*N+cx,b=blank();
+    const adj=Math.abs(i%N-b%N)+Math.abs(((i/N)|0)-((b/N)|0))===1;
+    if(!adj)return;
+    t[b]=t[i];t[i]=0;moves++;api.beep(600,.05,'sine',.04);api.setScore(Math.max(0,500-moves*2));
+    if(t.every((v,k)=>v===(k+1)%(N*N))){done=true;api.over('SOLVED!','In '+moves+' moves','Score '+api.getScore())}
+  };
+  this.update=()=>{};
+  this.render=g=>{
+    for(let i=0;i<N*N;i++){const v=t[i];if(!v)continue;const x=OX+(i%N)*CS,y=OY+((i/N)|0)*CS;
+      g.fillStyle='#2b4a7a';rnd(x+4,y+4,CS-8,CS-8,14);g.fill();
+      g.fillStyle='#fff';g.font='800 40px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(v,x+CS/2,y+CS/2+2)}
+    g.textBaseline='alphabetic';g.textAlign='left';g.fillStyle='#8da0c0';g.font='700 16px system-ui';g.fillText('Moves: '+moves,OX,OY-18);
+  };
+ }});
+
+/* ---- CONNECT FOUR (2P local) ---- */
+reg({id:'connect4',name:'Connect Four',genre:'2-Player Strategy',emoji:'🔴',tag:'2player',bg:'#0b1224',
+ desc:'Drop discs into columns. First to line up four wins. Red goes first.',
+ hint:'Click a column to drop your disc. Red and yellow take turns.',
+ make(api){
+  const CW=7,RH=6,CS=90,OX=(W-CW*CS)/2,OY=90;
+  let b,turn,over;
+  function reset(){b=Array(CW*RH).fill(0);turn=1;over=false;api.setScore(0)}
+  this.start=reset;
+  function winner(){
+    const D=[[1,0],[0,1],[1,1],[1,-1]];
+    for(let y=0;y<RH;y++)for(let x=0;x<CW;x++){const v=b[y*CW+x];if(!v)continue;
+      for(const[dx,dy]of D){let k=1;while(k<4){const X=x+dx*k,Y=y+dy*k;if(X<0||Y<0||X>=CW||Y>=RH||b[Y*CW+X]!==v)break;k++}if(k===4)return v}}
+    return b.every(v=>v)?3:0;
+  }
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||over)return;
+    const c=Math.floor((x-OX)/CS);if(c<0||c>=CW)return;
+    let r=RH-1;while(r>=0&&b[r*CW+c])r--;if(r<0)return;
+    b[r*CW+c]=turn;api.beep(turn===1?400:600,.08,'sine',.05);
+    const w=winner();
+    if(w){over=true;api.add(100);
+      if(w===3)api.over('DRAW!','Board full','Score '+api.getScore());
+      else api.over((w===1?'RED':'YELLOW')+' WINS!','Four in a row','Score '+api.getScore())}
+    else turn=3-turn;
+  };
+  this.update=()=>{};
+  this.render=g=>{
+    g.fillStyle='#1c4fbf';rnd(OX-12,OY-12,CW*CS+24,RH*CS+24,18);g.fill();
+    for(let y=0;y<RH;y++)for(let x=0;x<CW;x++){const v=b[y*CW+x];g.fillStyle=v===1?'#ff4d6d':v===2?'#ffe14d':'#0b1224';
+      g.beginPath();g.arc(OX+x*CS+CS/2,OY+y*CS+CS/2,CS/2-8,0,TAU);g.fill()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';
+    g.fillText(over?'':'Turn: '+(turn===1?'RED':'YELLOW'),W/2,OY-24);g.textAlign='left';
+  };
+ }});
+
+/* ---- REACTION TEST ---- */
+reg({id:'reaction',name:'Reaction Test',genre:'Reflex',emoji:'⚡',tag:'arcade',bg:'#0b1020',
+ desc:'Wait for the screen to turn green, then click as fast as you can. Five rounds, fastest wins.',
+ hint:'Click when the screen turns GREEN. Clicking too early costs you the round.',
+ make(api){
+  let phase,t,rounds,times,goT;
+  function reset(){phase='wait';t=0;rounds=0;times=[];goT=0;api.setScore(0);next()}
+  this.start=reset;
+  function next(){phase='wait';t=1+Math.random()*3}
+  this.update=dt=>{
+    if(phase==='wait'){t-=dt;if(t<=0){phase='go';goT=performance.now()}}
+  };
+  this.pointer=(x,y,type)=>{
+    if(type!=='down')return;
+    if(phase==='wait'){phase='early';t=1.2;times.push(null);rounds++;api.beep(160,.2,'sawtooth',.05,80);if(rounds>=5)finish();else t=1.2;return}
+    if(phase==='go'){const ms=Math.round(performance.now()-goT);times.push(ms);rounds++;api.add(Math.max(0,1000-ms));api.beep(900,.1,'sine',.05);
+      if(rounds>=5)finish();else next();return}
+    if(phase==='early'){if(t<=0)next()}
+  };
+  function finish(){const ok=times.filter(v=>v!==null);const best=ok.length?Math.min(...ok):0;
+    api.over('ROUNDS DONE',ok.length?'Best '+best+' ms · Average '+Math.round(ok.reduce((a,b)=>a+b,0)/ok.length)+' ms':'Too early every time!','Score '+api.getScore())}
+  this.update=dt=>{
+    if(phase==='wait'){t-=dt;if(t<=0){phase='go';goT=performance.now()}}
+    else if(phase==='early'){t-=dt;if(t<=0){phase='wait';next()}}
+  };
+  this.render=g=>{
+    const colour=phase==='go'?'#2bbf6a':phase==='early'?'#c0314a':'#1c2238';
+    g.fillStyle=colour;g.fillRect(0,0,W,H);
+    g.fillStyle='#fff';g.font='900 40px system-ui';g.textAlign='center';
+    g.fillText(phase==='go'?'CLICK!':phase==='early'?'Too early!':'Wait for green…',W/2,H/2);
+    g.font='700 18px system-ui';g.fillText('Round '+Math.min(5,rounds+1)+' of 5',W/2,H/2+40);g.textAlign='left';
+  };
+ }});
+
+/* ---- AIM TRAINER ---- */
+reg({id:'aim',name:'Aim Trainer',genre:'Aim',emoji:'🎯',tag:'shooter',bg:'#0a0f18',
+ desc:'Targets pop up all over the arena. Hit as many as you can in 30 seconds before they fade.',
+ hint:'Click the targets before they shrink away. Bigger, faster targets score more.',
+ make(api){
+  let targets,left,hits,misses,spawnT;
+  function reset(){targets=[];left=30;hits=0;misses=0;spawnT=0;api.setScore(0)}
+  this.start=reset;
+  function spawn(){targets.push({x:rr(80,W-80),y:rr(110,H-80),r:44,life:1.6+Math.random()*.8,max:0})}
+  this.update=dt=>{
+    left-=dt;if(left<=0){api.over('TIME!','Hits '+hits+' · Misses '+misses+' · Accuracy '+Math.round(hits/Math.max(1,hits+misses)*100)+'%','Score '+api.getScore());return}
+    spawnT-=dt;if(spawnT<=0&&targets.length<4){spawn();spawnT=.5+Math.random()*.4}
+    for(const t of targets){t.life-=dt;t.max=Math.max(t.max,t.life)}
+    for(let i=targets.length-1;i>=0;i--){if(targets[i].life<=0){targets.splice(i,1);misses++}}
+  };
+  this.pointer=(x,y,type)=>{
+    if(type!=='down')return;
+    for(let i=targets.length-1;i>=0;i--){const t=targets[i];if(Math.hypot(x-t.x,y-t.y)<t.r*(t.life/1.6)+4){targets.splice(i,1);hits++;api.add(Math.round(50+t.life*40));api.beep(800,.05,'sine',.05);return}}
+    misses++;api.beep(200,.05,'square',.03);
+  };
+  this.render=g=>{
+    for(const t of targets){const k=clamp(t.life/1.6,.2,1);
+      g.fillStyle='#ff4d6d';g.beginPath();g.arc(t.x,t.y,t.r*k,0,TAU);g.fill();
+      g.fillStyle='#fff';g.beginPath();g.arc(t.x,t.y,t.r*k*.6,0,TAU);g.fill();
+      g.fillStyle='#ff4d6d';g.beginPath();g.arc(t.x,t.y,t.r*k*.25,0,TAU);g.fill()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Time: '+Math.ceil(left)+'s   Hits: '+hits,16,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- COLOR MATCH (Stroop) ---- */
+reg({id:'stroop',name:'Color Match',genre:'Reflex',emoji:'🌈',tag:'brain',bg:'#0c0f1c',
+ desc:'The word says one colour but is painted another. Tap the PAINT colour, not the word.',
+ hint:'Click the button that matches the colour the word is WRITTEN in. 30 seconds.',
+ make(api){
+  const NAMES=['RED','GREEN','BLUE','YELLOW'],HEX=['#ff4d6d','#2bbf6a','#4da6ff','#ffe14d'];
+  let word,ink,left,score,streak;
+  const BW=190,BH=70,BY=440,BX=i=>(W-4*BW-3*20)/2+i*(BW+20);
+  function newQ(){word=Math.floor(Math.random()*4);ink=word;while(ink===word)ink=Math.floor(Math.random()*4);
+    // half the time the ink matches the word so the colour name alone is not enough
+    if(Math.random()<.4)ink=word}
+  function reset(){left=30;score=0;streak=0;newQ();api.setScore(0)}
+  this.start=reset;
+  this.update=dt=>{left-=dt;if(left<=0)api.over('TIME!','Correct: '+score,'Score '+api.getScore())};
+  this.pointer=(x,y,type)=>{
+    if(type!=='down')return;
+    for(let i=0;i<4;i++){if(x>BX(i)&&x<BX(i)+BW&&y>BY&&y<BY+BH){
+      if(i===ink){score++;streak++;api.add(10+streak*2);api.beep(800,.05,'sine',.04)}else{streak=0;api.beep(180,.1,'square',.04)}
+      newQ();return}}
+  };
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='900 110px system-ui';g.textAlign='center';g.textBaseline='middle';
+    g.fillStyle=HEX[ink];g.fillText(NAMES[word],W/2,250);
+    g.font='700 18px system-ui';g.fillStyle='#8da0c0';g.fillText('Time '+Math.ceil(left)+'s   Correct '+score+'   Streak '+streak,W/2,130);
+    g.textBaseline='alphabetic';
+    for(let i=0;i<4;i++){g.fillStyle=HEX[i];rnd(BX(i),BY,BW,BH,16);g.fill();g.fillStyle='#0c0f1c';g.font='800 20px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(NAMES[i],BX(i)+BW/2,BY+BH/2);g.textBaseline='alphabetic'}
+    g.textAlign='left';
+  };
+ }});
+
+/* ---- MATH BLITZ ---- */
+reg({id:'mathblitz',name:'Math Blitz',genre:'Brain Training',emoji:'➕',tag:'brain',bg:'#0b1020',
+ desc:'Solve as many sums as you can in 60 seconds. Harder sums are worth more.',
+ hint:'Type the answer with the number keys and press Enter. Backspace fixes mistakes.',
+ make(api){
+  let left,q,ans,buf,score,right,wrong,diff;
+  function newQ(){const ops=['+','-','×'];const op=ops[Math.floor(Math.random()*(diff>=2?3:2))];
+    let a=1+Math.floor(Math.random()*(diff*6+5)),b=1+Math.floor(Math.random()*(diff*6+5));
+    if(op==='-'&&b>a)[a,b]=[b,a];
+    ans=op==='+'?a+b:op==='-'?a-b:a*b;q=a+' '+op+' '+b;buf=''}
+  function reset(){left=60;score=0;right=0;wrong=0;diff=1;newQ();api.setScore(0)}
+  this.start=reset;
+  this.update=dt=>{left-=dt;diff=1+Math.min(3,Math.floor((60-left)/15));if(left<=0)api.over('TIME!','Right '+right+' · Wrong '+wrong,'Score '+api.getScore())};
+  this.key=(c,d)=>{
+    if(!d)return;
+    const digit=c.startsWith('Digit')?c.slice(5):c.startsWith('Numpad')&&c.length===7?c.slice(6):null;
+    if(digit!==null&&/^[0-9]$/.test(digit)){if(buf.length<5)buf+=digit;return}
+    if(c==='Backspace'){buf=buf.slice(0,-1);return}
+    if(c==='Minus'&&buf===''){buf='-';return}
+    if(c==='Enter'&&buf!==''){
+      if(parseInt(buf,10)===ans){right++;score+=10+diff*5;api.add(10+diff*5);api.beep(900,.06,'sine',.05)}
+      else{wrong++;api.beep(180,.15,'square',.04)}
+      newQ();
+    }
+  };
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='900 80px system-ui';g.textAlign='center';g.textBaseline='middle';
+    g.fillText(q+' = '+(buf===''?'?':buf),W/2,H/2-30);
+    g.font='700 20px system-ui';g.fillStyle='#8da0c0';g.fillText('Time '+Math.ceil(left)+'s   Right '+right+'   Wrong '+wrong,W/2,H/2+60);
+    g.fillText('Type the answer, then press Enter',W/2,H/2+95);
+    g.textBaseline='alphabetic';g.textAlign='left';
+  };
+ }});
+
+/* ---- BATTLESHIP vs CPU ---- */
+reg({id:'battleship',name:'Battleship',genre:'Strategy',emoji:'🚢',tag:'strategy',bg:'#071522',
+ desc:'Sink the CPU fleet before it sinks yours. Your fleet is on the left, the enemy waters on the right.',
+ hint:'Click a square on the enemy grid (right) to fire. The CPU fires back on your grid.',
+ make(api){
+  const N=8,CS=46,LX=70,RX=W-70-N*CS,GY=120;
+  const SHIPS=[5,4,3,3,2];
+  let mine,theirs,myShots,cpuShots,over,msg;
+  function place(){const g=Array(N*N).fill(0);
+    for(const L of SHIPS){let ok=false;while(!ok){const h=Math.random()<.5;const x=Math.floor(Math.random()*(h?N-L+1:N)),y=Math.floor(Math.random()*(h?N:N-L+1));
+      const cells=[];for(let k=0;k<L;k++)cells.push(h?(y*N+x+k):((y+k)*N+x));
+      if(cells.every(c=>!g[c])){cells.forEach(c=>g[c]=1);ok=true}}}
+    return g}
+  function reset(){mine=place();theirs=place();myShots=Array(N*N).fill(0);cpuShots=Array(N*N).fill(0);over=false;msg='Your turn: fire at the enemy grid';api.setScore(0)}
+  this.start=reset;
+  const left=g=>g.filter(v=>v===1).length;
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||over)return;
+    const cx=Math.floor((x-RX)/CS),cy=Math.floor((y-GY)/CS);
+    if(cx<0||cy<0||cx>=N||cy>=N)return;
+    const i=cy*N+cx;if(myShots[i])return;
+    myShots[i]=1;
+    if(theirs[i]===1){theirs[i]=2;api.add(50);msg='HIT!';api.beep(700,.15,'sawtooth',.06,120)}
+    else{msg='Miss';api.beep(300,.08,'sine',.04)}
+    if(left(theirs)===0){over=true;api.over('YOU WIN!','The enemy fleet is sunk','Score '+api.getScore());return}
+    // CPU answers
+    let j;do{j=Math.floor(Math.random()*N*N)}while(cpuShots[j]);cpuShots[j]=1;
+    if(mine[j]===1){mine[j]=2;msg+'';if(left(mine)===0){over=true;api.over('DEFEAT','Your fleet was sunk','Score '+api.getScore())}}
+  };
+  this.update=()=>{};
+  function grid(g,b,ox,hide,shots){
+    for(let i=0;i<N*N;i++){const x=ox+(i%N)*CS,y=GY+((i/N)|0)*CS;
+      g.fillStyle='#0f3a5a';g.fillRect(x,y,CS-2,CS-2);
+      const v=b[i];
+      if(v===2){g.fillStyle='#ff4d6d';g.beginPath();g.arc(x+CS/2,y+CS/2,CS/4,0,TAU);g.fill()}
+      else if(v===1&&!hide){g.fillStyle='#8da0c0';g.fillRect(x+6,y+6,CS-14,CS-14)}
+      else if(shots[i]&&v===0){g.fillStyle='#4da6ff';g.beginPath();g.arc(x+CS/2,y+CS/2,5,0,TAU);g.fill()}
+    }
+  }
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='800 18px system-ui';g.textAlign='center';
+    g.fillText('YOUR FLEET',LX+N*CS/2,GY-22);g.fillText('ENEMY WATERS',RX+N*CS/2,GY-22);
+    grid(g,mine,LX,false,cpuShots);grid(g,theirs,RX,true,myShots);
+    g.fillStyle='#ffe14d';g.font='700 20px system-ui';g.fillText(msg,W/2,H-40);g.textAlign='left';
+  };
+ }});
+
+/* ---- AIR HOCKEY (2P local) ---- */
+reg({id:'airhockey',name:'Air Hockey',genre:'2-Player Sports',emoji:'🏒',tag:'2player',bg:'#0a1a24',
+ desc:'Smack the puck into the other goal. Left player uses W/S, right player uses the arrow keys. First to 7.',
+ hint:'Left: W/A/S/D. Right: arrow keys. Keep the puck out of your goal.',
+ make(api){
+  const GW=180,PR=34,PKR=16;
+  let p1,p2,puck,s1,s2,keys2={};
+  function serve(dir){puck={x:W/2,y:H/2,vx:dir*260,vy:rr(-120,120)};p1={x:90,y:H/2};p2={x:W-90,y:H/2}}
+  function reset(){s1=0;s2=0;serve(R()<.5?1:-1);api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{keys2[c]=d};
+  this.pointer=()=>{};
+  this.update=dt=>{
+    const sp=420*dt;
+    if(keys2.KeyW)p1.y-=sp;if(keys2.KeyS)p1.y+=sp;if(keys2.KeyA)p1.x-=sp;if(keys2.KeyD)p1.x+=sp;
+    if(keys2.ArrowUp)p2.y-=sp;if(keys2.ArrowDown)p2.y+=sp;if(keys2.ArrowLeft)p2.x-=sp;if(keys2.ArrowRight)p2.x+=sp;
+    p1.x=clamp(p1.x,PR,W/2-PR);p2.x=clamp(p2.x,W/2+PR,W-PR);p1.y=clamp(p1.y,PR,H-PR);p2.y=clamp(p2.y,PR,H-PR);
+    puck.x+=puck.vx*dt;puck.y+=puck.vy*dt;puck.vx*=.999;puck.vy*=.999;
+    if(puck.y<PKR){puck.y=PKR;puck.vy=Math.abs(puck.vy)}if(puck.y>H-PKR){puck.y=H-PKR;puck.vy=-Math.abs(puck.vy)}
+    const inGoalY=puck.y>H/2-GW/2&&puck.y<H/2+GW/2;
+    if(puck.x<PKR&&!inGoalY){puck.x=PKR;puck.vx=Math.abs(puck.vx)}
+    if(puck.x>W-PKR&&!inGoalY){puck.x=W-PKR;puck.vx=-Math.abs(puck.vx)}
+    for(const p of[p1,p2]){const dx=puck.x-p.x,dy=puck.y-p.y,d=Math.hypot(dx,dy);
+      if(d<PR+PKR&&d>0){const nx=dx/d,ny=dy/d;puck.x=p.x+nx*(PR+PKR);puck.y=p.y+ny*(PR+PKR);
+        const vn=puck.vx*nx+puck.vy*ny;if(vn<0){puck.vx-=2*vn*nx;puck.vy-=2*vn*ny}puck.vx+=nx*120;puck.vy+=ny*120;api.beep(500,.04,'sine',.03)}}
+    const sp2=Math.hypot(puck.vx,puck.vy);if(sp2>900){puck.vx*=900/sp2;puck.vy*=900/sp2}
+    if(puck.x<-PKR){s2++;api.add(100);if(s2>=7){api.over('RIGHT WINS!',s2+' – '+s1,'Score '+api.getScore())}else serve(1);}
+    if(puck.x>W+PKR){s1++;api.add(100);if(s1>=7){api.over('LEFT WINS!',s1+' – '+s2,'Score '+api.getScore())}else serve(-1);}
+  };
+  this.render=g=>{
+    g.strokeStyle='#ffffff30';g.lineWidth=3;g.beginPath();g.moveTo(W/2,0);g.lineTo(W/2,H);g.stroke();
+    g.strokeStyle='#4da6ff';g.lineWidth=6;g.beginPath();g.moveTo(0,H/2-GW/2);g.lineTo(0,H/2+GW/2);g.stroke();
+    g.strokeStyle='#ff4d6d';g.beginPath();g.moveTo(W,H/2-GW/2);g.lineTo(W,H/2+GW/2);g.stroke();
+    g.fillStyle='#4da6ff';g.beginPath();g.arc(p1.x,p1.y,PR,0,TAU);g.fill();
+    g.fillStyle='#ff4d6d';g.beginPath();g.arc(p2.x,p2.y,PR,0,TAU);g.fill();
+    g.fillStyle='#fff';g.beginPath();g.arc(puck.x,puck.y,PKR,0,TAU);g.fill();
+    g.font='900 60px system-ui';g.fillStyle='#ffffff40';g.textAlign='center';g.fillText(s1,W/2-80,90);g.fillText(s2,W/2+80,90);g.textAlign='left';
+  };
+ }});
+
+/* ---- TANK BATTLE (2P local) ---- */
+reg({id:'tanks',name:'Tank Battle',genre:'2-Player Shooter',emoji:'🛡️',tag:'2player',bg:'#1a2010',
+ desc:'Top-down tank duel. Dodge, bounce your shots off walls, and blast your rival. First to 5 rounds wins.',
+ hint:'P1: WASD move, F fire.  P2: arrow keys move, Enter fire. Shots bounce once off walls.',
+ make(api){
+  const CS=40,CW=W/CS|0,CH=(H-60)/CS|0;
+  let wall,t1,t2,bullets,round,w1,w2,over,hold={};
+  function mkWalls(){wall=Array(CW*CH).fill(0);for(let i=0;i<22;i++){const x=2+Math.floor(Math.random()*(CW-4)),y=2+Math.floor(Math.random()*(CH-4));wall[y*CW+x]=1;if(Math.random()<.5)wall[y*CW+x+1]=1}
+    for(let x=0;x<CW;x++){wall[x]=1;wall[(CH-1)*CW+x]=1}for(let y=0;y<CH;y++){wall[y*CW]=1;wall[y*CW+CW-1]=1}
+    for(const[x,y]of[[1,CH/2|0],[CW-2,CH/2|0]])wall[y*CW+x]=0;}
+  function free(x,y){const c=Math.floor(x/CS),r=Math.floor(y/CS);return c>=0&&r>=0&&c<CW&&r<CH&&!wall[r*CW+c]}
+  function newRound(){mkWalls();t1={x:CS*1.5,y:CS*(CH/2),a:0,cd:0,hp:1};t2={x:W-CS*1.5,y:CS*(CH/2),a:Math.PI,cd:0,hp:1};bullets=[];over=false}
+  function reset(){round=1;w1=0;w2=0;api.setScore(0);newRound()}
+  this.start=reset;
+  this.key=(c,d)=>{hold[c]=d;if(!d)return;
+    if(c==='KeyF')fire(t1,1);if(c==='Enter')fire(t2,2)};
+  function fire(t,who){if(t.cd>0||!t.hp||over)return;t.cd=.5;api.beep(200,.08,'square',.04);
+    bullets.push({x:t.x+Math.cos(t.a)*22,y:t.y+Math.sin(t.a)*22,vx:Math.cos(t.a)*420,vy:Math.sin(t.a)*420,bounce:1,who})}
+  this.pointer=()=>{};
+  this.update=dt=>{
+    if(over)return;
+    for(const[t,up,dn,lf,rt,ccw,cw]of[[t1,'KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'],[t2,'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftRight','ControlRight']]){
+      if(!t.hp)continue;
+      t.cd-=dt;const ms=130*dt,rs=2.6*dt;
+      if(hold[lf])t.a-=rs;if(hold[rt])t.a+=rs;
+      let dx=0,dy=0;if(hold[up])dy-=1;if(hold[dn])dy+=1;
+      if(dx||dy){const l=Math.hypot(dx,dy);dx/=l;dy/=l}
+      if(hold[up]){const nx=t.x+Math.cos(t.a)*ms,ny=t.y+Math.sin(t.a)*ms;if(free(nx,t.y))t.x=nx;if(free(t.x,ny))t.y=ny}
+      if(hold[dn]){const nx=t.x-Math.cos(t.a)*ms*.6,ny=t.y-Math.sin(t.a)*ms*.6;if(free(nx,t.y))t.x=nx;if(free(t.x,ny))t.y=ny}
+    }
+    for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];
+      const nx=b.x+b.vx*dt,ny=b.y+b.vy*dt;
+      if(!free(nx,b.y)){b.vx=-b.vx;b.bounce--}if(!free(b.x,ny)){b.vy=-b.vy;b.bounce--}
+      b.x+=b.vx*dt;b.y+=b.vy*dt;
+      for(const t of[t1,t2]){if(t.hp&&Math.hypot(b.x-t.x,b.y-t.y)<16&&!(b.who===(t===t1?1:2)&&b.bounce===1)){t.hp=0;bullets.splice(i,1);
+        if(t===t1)w2++;else w1++;api.add(100);
+        if(w1>=5||w2>=5){over=true;api.over(w1>=5?'PLAYER 1 WINS!':'PLAYER 2 WINS!',w1+' – '+w2,'Score '+api.getScore())}
+        else{over=true;setTimeout(()=>{if(w1<5&&w2<5)newRound()},1200)}
+        break}}
+      if(!bullets[i])continue;
+      if(b.bounce<0||b.x<0||b.y<0||b.x>W||b.y>H)bullets.splice(i,1);
+    }
+  };
+  this.render=g=>{
+    for(let r=0;r<CH;r++)for(let c=0;c<CW;c++){if(wall[r*CW+c]){g.fillStyle='#5a4a30';g.fillRect(c*CS,r*CS,CS,CS);g.fillStyle='#4a3c26';g.fillRect(c*CS+4,r*CS+4,CS-8,CS-8)}}
+    for(const[t,col]of[[t1,'#39e6c3'],[t2,'#ff4d6d']]){if(!t.hp)continue;
+      g.save();g.translate(t.x,t.y);g.rotate(t.a);g.fillStyle=col;g.fillRect(-16,-14,32,28);g.fillStyle='#222';g.fillRect(8,-4,18,8);g.restore();
+      g.fillStyle=col;g.beginPath();g.arc(t.x,t.y,6,0,TAU);g.fill()}
+    g.fillStyle='#ffe14d';for(const b of bullets){g.beginPath();g.arc(b.x,b.y,4,0,TAU);g.fill()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';g.fillText('P1 '+w1+'  –  '+w2+' P2',W/2,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- SPACE SHOOTER ---- */
+reg({id:'spaceshoot',name:'Star Defender',genre:'Shooter',emoji:'🛸',tag:'shooter',bg:'#04040c',
+ desc:'Hold fire and sweep the sky. Waves of alien ships come down faster every round.',
+ hint:'Arrow keys or mouse to move. Space or click to fire. Don’t let a ship reach the bottom.',
+ make(api){
+  let ship,shots,foes,fireCd,wave,lives,spawnT,mouseX;
+  let fire=false;
+  function reset(){ship={x:W/2};shots=[];foes=[];fireCd=0;wave=1;lives=3;spawnT=0;api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{if(c==='Space')fire=d};
+  this.pointer=(x,y,type)=>{if(type==='down')fire=true;if(type==='up')fire=false;if(type!=='up')mouseX=x};
+  this.update=dt=>{
+    if(keys_arrow('ArrowLeft'))ship.x-=380*dt;if(keys_arrow('ArrowRight'))ship.x+=380*dt;
+    if(mouseX!==undefined&&Math.abs(mouseX-ship.x)>4)ship.x+=clamp(mouseX-ship.x,-400*dt,400*dt);
+    ship.x=clamp(ship.x,30,W-30);
+    fireCd-=dt;if(fire&&fireCd<=0){fireCd=.22;shots.push({x:ship.x,y:H-70});api.beep(900,.04,'square',.03)}
+    spawnT-=dt;if(spawnT<=0){spawnT=Math.max(.35,1.4-wave*.08);foes.push({x:rr(40,W-40),y:-30,hp:wave>4&&Math.random()<.3?2:1,vx:rr(-40,40)+wave*3})}
+    for(const s of shots)s.y-=620*dt;shots=shots.filter(s=>s.y>-10);
+    for(const f of foes){f.y+=(70+wave*12)*dt;f.x+=f.vx*dt;if(f.x<30||f.x>W-30)f.vx*=-1}
+    for(let i=foes.length-1;i>=0;i--){const f=foes[i];
+      for(let j=shots.length-1;j>=0;j--){const s=shots[j];if(Math.abs(s.x-f.x)<24&&Math.abs(s.y-f.y)<22){shots.splice(j,1);f.hp--;if(f.hp<=0){api.add(10*wave);foes.splice(i,1);break}}}
+      if(f&&f.y>H-40){foes.splice(i,1);lives--;api.beep(160,.3,'sawtooth',.05,70);if(lives<=0){api.over('OVERRUN','Wave '+wave,'Score '+api.getScore());return}}}
+    if(foes.length===0&&spawnT>0){wave++;api.add(100*wave);spawnT=1.5}
+  };
+  const keys_arrow=c=>!!api.keys[c];
+  this.render=g=>{
+    g.fillStyle='#ffffff';for(let i=0;i<40;i++){g.globalAlpha=.2+(i%5)*.1;g.fillRect((i*137+performance.now()/30)%W,(i*53)%H,2,2)}g.globalAlpha=1;
+    g.fillStyle='#39e6c3';g.beginPath();g.moveTo(ship.x,H-60);g.lineTo(ship.x-26,H-22);g.lineTo(ship.x+26,H-22);g.closePath();g.fill();
+    g.fillStyle='#fff';for(const s of shots)g.fillRect(s.x-2,s.y,4,14);
+    for(const f of foes){g.fillStyle=f.hp>1?'#b06dff':'#ff4d6d';g.beginPath();g.ellipse(f.x,f.y,22,14,0,0,TAU);g.fill();g.fillStyle='#fff';g.fillRect(f.x-6,f.y-3,4,4);g.fillRect(f.x+2,f.y-3,4,4)}
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.textAlign='left';g.fillText('Lives '+'♥'.repeat(Math.max(0,lives)),16,28);
+    g.textAlign='right';g.fillText('Wave '+wave,W-16,28);g.textAlign='left';
+  };
+ }});
+
+/* ---- PLATFORMER ---- */
+reg({id:'platformer',name:'Sky Hopper',genre:'Platformer',emoji:'🏃',tag:'arcade',bg:'#10182a',
+ desc:'Run and jump across floating platforms to reach the golden flag. Collect coins on the way.',
+ hint:'Arrow keys / WASD to run, Up / W / Space to jump. Reach the flag to win.',
+ make(api){
+  const LEVELS=[
+    {plats:[[0,520,900,40],[150,420,160,16],[400,340,160,16],[640,260,160,16],[380,180,120,16],[60,200,140,16]],coins:[[200,390],[450,310],[700,230],[430,150]],start:[40,470],flag:[820,220]},
+    {plats:[[0,520,300,40],[360,470,120,16],[540,400,120,16],[720,330,120,16],[520,250,110,16],[300,190,110,16],[90,140,130,16],[700,130,150,16]],coins:[[400,440],[570,370],[760,300],[540,220],[120,110]],start:[40,470],flag:[740,90]}
+  ];
+  let lv,p,coins,level,hits;
+  function load(n){level=n;const L=LEVELS[n];lv=L;p={x:L.start[0],y:L.start[1],vx:0,vy:0,ground:false,w:24,h:34};coins=L.coins.map(c=>({x:c[0],y:c[1],got:false}))}
+  function reset(){hits=0;load(0);api.setScore(0)}
+  this.start=reset;
+  let jump=false;
+  this.key=(c,d)=>{if((c==='ArrowUp'||c==='KeyW'||c==='Space')&&d)jump=true};
+  this.pointer=(x,y,type)=>{if(type==='down')jump=true};
+  this.update=dt=>{
+    const left=keys_on('ArrowLeft','KeyA'),right=keys_on('ArrowRight','KeyD');
+    p.vx=((right?1:0)-(left?1:0))*230;
+    if(jump&&p.ground){p.vy=-520;p.ground=false}jump=false;
+    p.vy+=1400*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.ground=false;
+    for(const q of lv.plats){const[x,y,w,h]=q;
+      if(p.x+p.w>x&&p.x<x+w&&p.y+p.h>y&&p.y+p.h<y+h+18&&p.vy>=0){p.y=y-p.h;p.vy=0;p.ground=true}}
+    if(p.x<0)p.x=0;if(p.x>W-p.w)p.x=W-p.w;
+    if(p.y>H){hits++;load(level);api.add(-0);api.beep(160,.3,'sawtooth',.05,70)}
+    for(const c of coins)if(!c.got&&Math.abs(c.x-(p.x+p.w/2))<22&&Math.abs(c.y-(p.y+p.h/2))<26){c.got=true;api.add(25);api.beep(1200,.08,'sine',.04)}
+    const[fx,fy]=lv.flag;
+    if(Math.abs(p.x+p.w/2-fx)<26&&Math.abs(p.y-fy)<40){
+      api.add(200);
+      if(level<LEVELS.length-1)load(level+1);
+      else api.over('YOU MADE IT!','Both levels cleared','Score '+api.getScore())}
+  };
+  const keys_on=(a,b)=>!!(api.keys[a]||api.keys[b]);
+  this.render=g=>{
+    g.fillStyle='#2a3a5e';for(const[x,y,w,h]of lv.plats)rnd(x,y,w,h,6),g.fill();
+    g.fillStyle='#ffd23a';for(const c of coins)if(!c.got){g.beginPath();g.arc(c.x,c.y,9,0,TAU);g.fill()}
+    g.fillStyle='#ffe14d';g.fillRect(lv.flag[0],lv.flag[1]-60,4,60);g.fillStyle='#ff4d6d';g.fillRect(lv.flag[0]+4,lv.flag[1]-60,26,16);
+    g.fillStyle='#39e6c3';rnd(p.x,p.y,p.w,p.h,5);g.fill();g.fillStyle='#fff';g.fillRect(p.x+p.w-10,p.y+8,6,6);
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.fillText('Level '+(level+1)+'/'+LEVELS.length,16,28);
+  };
+ }});
+
+/* ---- DOODLE HOP ---- */
+reg({id:'doodle',name:'Doodle Hop',genre:'Arcade',emoji:'🦘',tag:'arcade',bg:'#0f1a2e',
+ desc:'Bounce up an endless tower of platforms. Every platform higher than the last. Don’t fall!',
+ hint:'Move the mouse or use ← → to steer. Land on platforms to bounce.',
+ make(api){
+  let p,plats,top,score,mx;
+  function reset(){p={x:W/2,y:H-120,vy:-700};plats=[{x:W/2-50,y:H-70,w:110,h:14}];for(let y=H-170;y>-200;y-=rr(70,110))plats.push({x:rr(20,W-120),y,w:rr(70,110),h:14});top=0;score=0;api.setScore(0)}
+  this.start=reset;
+  this.key=()=>{};
+  this.pointer=(x)=>{mx=x};
+  this.update=dt=>{
+    if(keys_lr('ArrowLeft'))p.x-=420*dt;if(keys_lr('ArrowRight'))p.x+=420*dt;
+    if(mx!==undefined)p.x+=clamp(mx-p.x,-420*dt,420*dt);
+    if(p.x<-20)p.x=W+10;if(p.x>W+20)p.x=-10;
+    const prev=p.y;p.vy+=1100*dt;p.y+=p.vy*dt;
+    if(p.vy>0)for(const q of plats){if(p.x>q.x&&p.x<q.x+q.w&&prev<=q.y&&p.y>=q.y){p.y=q.y;p.vy=-760;api.beep(700,.05,'sine',.04);break}}
+    if(p.y<H*.4){const d=H*.4-p.y;p.y=H*.4;top+=d;for(const q of plats)q.y+=d;
+      if(top>score){api.add(Math.round(d));score=top}
+      for(let i=plats.length-1;i>=0;i--)if(plats[i].y>H)plats.splice(i,1);
+      while(plats.length<12){const last=Math.min(...plats.map(q=>q.y));plats.push({x:rr(20,W-120),y:last-rr(70,110),w:rr(70,110),h:14})}}
+    if(p.y>H+60){api.over('FELL!','Height '+Math.round(top),'Score '+api.getScore())}
+  };
+  const keys_lr=c=>!!api.keys[c];
+  this.render=g=>{
+    g.fillStyle='#4da6ff';for(const q of plats)rnd(q.x,q.y,q.w,q.h,6),g.fill();
+    g.fillStyle='#ffe14d';g.beginPath();g.arc(p.x,p.y-12,14,0,TAU);g.fill();g.fillStyle='#222';g.fillRect(p.x-6,p.y-16,4,4);g.fillRect(p.x+4,p.y-16,4,4);
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.fillText('Height '+Math.round(top),16,30);
+  };
+ }});
+
+/* ---- CAVE FLYER ---- */
+reg({id:'cave',name:'Cave Flyer',genre:'Arcade',emoji:'🛩️',tag:'arcade',bg:'#081018',
+ desc:'Fly a little ship through a cave that twists and narrows. One wall touch and it’s over.',
+ hint:'Hold Space or click to climb. Release to drop. Thread the gap.',
+ make(api){
+  let y,vy,holding,walls,dist,speed;
+  const GAP=190;
+  function reset(){y=H/2;vy=0;holding=false;dist=0;speed=220;walls=[];let c=H/2;for(let i=0;i<8;i++){const x=W+i*160;c=clamp(c+rr(-90,90),GAP/2+30,H-GAP/2-30);walls.push({x,c})}api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{if(c==='Space'||c==='ArrowUp'||c==='KeyW')holding=d};
+  this.pointer=(x,yy,type)=>{if(type==='down')holding=true;if(type==='up')holding=false};
+  this.update=dt=>{
+    vy+=(holding?-1500:900)*dt;vy=clamp(vy,-500,500);y+=vy*dt;
+    dist+=speed*dt;speed+=dt*6;
+    const last=walls[walls.length-1];
+    if(last.x<W+200){const c=clamp(last.c+rr(-110,110),GAP/2+30,H-GAP/2-30);walls.push({x:last.x+160,c})}
+    for(const w of walls)w.x-=speed*dt;
+    while(walls.length&&walls[0].x<-60)walls.shift();
+    api.setScore(Math.floor(dist/10));
+    if(y<12||y>H-12){api.over('CRASHED!','Distance '+Math.floor(dist/10),'Score '+api.getScore());return}
+    for(const w of walls){
+      if(Math.abs(w.x-120)<28){if(y-12<w.c-GAP/2||y+12>w.c+GAP/2){api.over('CRASHED!','Distance '+Math.floor(dist/10),'Score '+api.getScore());return}}
+    }
+  };
+  this.render=g=>{
+    g.fillStyle='#2a4a3a';for(const w of walls){g.fillRect(w.x,0,56,w.c-GAP/2);g.fillRect(w.x,w.c+GAP/2,56,H-(w.c+GAP/2))}
+    g.fillStyle='#39e6c3';g.beginPath();g.moveTo(120+14,y);g.lineTo(120-14,y-10);g.lineTo(120-14,y+10);g.closePath();g.fill();
+    if(holding){g.fillStyle='#ffb24d';g.beginPath();g.moveTo(120-14,y-4);g.lineTo(120-26,y);g.lineTo(120-14,y+4);g.fill()}
+  };
+ }});
+
+/* ---- DODGE ARENA ---- */
+reg({id:'dodge',name:'Dodge Arena',genre:'Survival',emoji:'⚪',tag:'arcade',bg:'#0a0f1c',
+ desc:'Stay alive. Balls bounce around the arena and speed up over time. Survive as long as you can.',
+ hint:'Move with the mouse or the arrow keys. Touching a ball ends the run.',
+ make(api){
+  let p,balls,t,mx,my;
+  function reset(){p={x:W/2,y:H/2};balls=[];for(let i=0;i<3;i++)addBall();t=0;api.setScore(0)}
+  this.start=reset;
+  function addBall(){const a=Math.random()*TAU,s=140+Math.random()*60;balls.push({x:rr(60,W-60),y:rr(60,H-60),vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:14+Math.random()*10})}
+  this.key=()=>{};
+  this.pointer=(x,y,type)=>{if(type!=='up'){mx=x;my=y}};
+  this.update=dt=>{
+    t+=dt;api.setScore(Math.floor(t*10));
+    const sp=360*dt;
+    if(api.keys.ArrowLeft)p.x-=sp;if(api.keys.ArrowRight)p.x+=sp;if(api.keys.ArrowUp)p.y-=sp;if(api.keys.ArrowDown)p.y+=sp;
+    if(mx!==undefined){p.x+=clamp(mx-p.x,-420*dt,420*dt);p.y+=clamp(my-p.y,-420*dt,420*dt)}
+    p.x=clamp(p.x,14,W-14);p.y=clamp(p.y,14,H-14);
+    if(balls.length<3+Math.floor(t/12))addBall();
+    const boost=1+t/40;
+    for(const b of balls){b.x+=b.vx*dt*boost;b.y+=b.vy*dt*boost;
+      if(b.x<b.r||b.x>W-b.r){b.vx*=-1;b.x=clamp(b.x,b.r,W-b.r)}
+      if(b.y<b.r||b.y>H-b.r){b.vy*=-1;b.y=clamp(b.y,b.r,H-b.r)}
+      if(Math.hypot(b.x-p.x,b.y-p.y)<b.r+10){api.over('HIT!','Survived '+t.toFixed(1)+' s','Score '+api.getScore());return}}
+  };
+  this.render=g=>{
+    g.fillStyle='#ff4d6d';for(const b of balls){g.beginPath();g.arc(b.x,b.y,b.r,0,TAU);g.fill()}
+    g.fillStyle='#39e6c3';g.beginPath();g.arc(p.x,p.y,10,0,TAU);g.fill();
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.fillText('Time '+t.toFixed(1)+'s',16,30);
+  };
+ }});
+
+/* ---- FISHING (timing) ---- */
+reg({id:'fishing',name:'Lucky Fishing',genre:'Timing',emoji:'🎣',tag:'arcade',bg:'#0b2a3a',
+ desc:'Cast your line and wait for a bite. Tap at exactly the right moment to reel in a fish. Bigger fish = more points.',
+ hint:'Click to cast. When the float dips, click again to hook the fish. Don’t pull too early.',
+ make(api){
+  let state,t,fishSize,catches,lastMsg,bite;
+  function reset(){state='idle';catches=0;lastMsg='Click to cast!';api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{
+    if(type!=='down')return;
+    if(state==='idle'||state==='fail'){state='wait';t=1.5+Math.random()*3.5;lastMsg='Waiting for a bite…';api.beep(400,.1,'sine',.04)}
+    else if(state==='wait'){state='early';lastMsg='Too early! The fish got away.';api.beep(160,.2,'square',.04);state='fail'}
+    else if(state==='bite'){const q=Math.max(0,1-(performance.now()-bite)/700);const size=Math.round(5+q*40+Math.random()*20);
+      state='caught';catches++;api.add(size*2);lastMsg='Caught a '+size+' cm fish!';api.beep(900,.15,'sine',.05);t=1.6}
+  };
+  this.update=dt=>{
+    if(state==='wait'){t-=dt;if(t<=0){state='bite';bite=performance.now()}}
+    else if(state==='bite'){if(performance.now()-bite>700){state='fail';lastMsg='The fish swam away…'}}
+    else if(state==='caught'){t-=dt;if(t<=0)state='idle'}
+  };
+  this.render=g=>{
+    g.fillStyle='#1d6a8a';g.fillRect(0,260,W,H-260);g.fillStyle='#3a8fb0';for(let i=0;i<8;i++)g.fillRect(40+i*110,300+(i%2)*20,70,4);
+    g.strokeStyle='#e8e8e8';g.lineWidth=2;g.beginPath();g.moveTo(W/2,80);g.lineTo(W/2,260);g.stroke();
+    const dip=state==='bite'?(performance.now()%200<100?40:20):0;
+    g.fillStyle='#ff4d6d';g.beginPath();g.arc(W/2,262+dip,12,0,TAU);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(W/2,248+dip,6,0,TAU);g.fill();
+    g.fillStyle='#fff';g.font='700 22px system-ui';g.textAlign='center';g.fillText(lastMsg,W/2,H-60);
+    g.font='600 16px system-ui';g.fillText('Catches: '+catches,W/2,H-30);g.textAlign='left';
+  };
+ }});
+
+/* ---- BOWLING ---- */
+reg({id:'bowling',name:'Ten Pins',genre:'Sports',emoji:'🎳',tag:'arcade',bg:'#1c1a14',
+ desc:'Roll the ball down the lane and knock down the pins. Ten frames, one roll each.',
+ hint:'Move the mouse left and right to aim. Click to roll. Hit the pins with the strike zone.',
+ make(api){
+  let aimX,ball,pins,frame,rolls,rollsLeft,score,rolling;
+  const PIN=[[0,0],[-22,-38],[22,-38],[-44,-76],[0,-76],[44,-76]].map(([x,y])=>({x:W/2+x*1.4,y:120+(-y)*0.8,up:true}));
+  function resetPins(){pins=[[0,0],[-22,-38],[22,-38],[-44,-76],[0,-76],[44,-76],[-66,-114],[-22,-114],[22,-114],[66,-114]].map(([x,y])=>({x:W/2+x*.9,y:110-y*.45,up:true}))}
+  function reset(){aimX=W/2;ball=null;frame=1;rolls=0;score=0;rollsLeft=2;rolling=false;resetPins();api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type==='move'||type==='down')aimX=clamp(x,W/2-200,W/2+200);if(type==='down'&&!rolling&&frame<=10){rolling=true;ball={x:aimX,y:H-60,vx:(aimX-W/2)*0.02,vy:-720,done:false}}};
+  this.update=dt=>{
+    if(!rolling)return;
+    if(ball&&!ball.done){ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;ball.vx*=.999;
+      for(const p of pins)if(p.up&&Math.hypot(ball.x-p.x,ball.y-p.y)<26){p.up=false;api.add(10);api.beep(300,.04,'square',.03)}
+      if(ball.y<90){ball.done=true;
+        const down=pins.filter(p=>!p.up).length;rolls++;
+        if(down===10&&rollsLeft===2){api.add(150);api.beep(1200,.3,'sine',.05)}
+        if(rollsLeft===2&&down<10){rollsLeft=1;ball=null;rolling=false}
+        else{frame++;rollsLeft=2;score=api.getScore();
+          if(frame>10){api.over('GAME!','Final pins down: '+pins.filter(p=>!p.up).length,'Score '+api.getScore());return}
+          ball=null;rolling=false;resetPins()}}
+    }
+  };
+  this.render=g=>{
+    g.fillStyle='#8a6a3a';g.fillRect(W/2-120,0,240,H);g.fillStyle='#b08a52';g.fillRect(W/2-100,0,200,H);
+    for(const p of pins)if(p.up){g.fillStyle='#fff';g.beginPath();g.arc(p.x,p.y,10,0,TAU);g.fill();g.fillStyle='#c0314a';g.fillRect(p.x-3,p.y-8,6,4)}
+    if(!rolling){g.fillStyle='#ffe14d';g.fillRect(aimX-2,H-160,4,30)}
+    if(ball&&!ball.done){g.fillStyle='#2b6cff';g.beginPath();g.arc(ball.x,ball.y,20,0,TAU);g.fill()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';g.fillText('Frame '+Math.min(10,frame)+'/10   Rolls left '+rollsLeft,W/2,H-20);g.textAlign='left';
+  };
+ }});
+
+/* ---- DARTS ---- */
+reg({id:'darts',name:'Dart Dash',genre:'Sports',emoji:'🎯',tag:'arcade',bg:'#14101c',
+ desc:'Throw 15 darts at the board. The bullseye is worth the most. Watch your aim: the target wobbles.',
+ hint:'Click to throw at the spot your cursor is over. The dart flies where the target is when you click.',
+ make(api){
+  const CX=W/2,CY=H/2-10,R=190;
+  let mx,my,darts,left,thrown,t,lastHit;
+  function reset(){darts=[];left=15;t=0;lastHit='';api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type==='move'||type==='down'){mx=x;my=y}
+    if(type==='down'&&left>0){const ox=Math.sin(t*2.2)*18,oy=Math.cos(t*1.7)*14;const px=mx+ox,py=my+oy;
+      const d=Math.hypot(px-CX,py-CY);let pts=0;
+      if(d<=R){const ring=Math.ceil(d/(R/5));pts=ring<=1?50:Math.max(0,6-ring)*10;if(ring<=1)pts=50}
+      darts.push({x:px,y:py});left--;api.add(pts);lastHit=pts?'+'+pts:'Miss';api.beep(pts>=40?900:500,.06,'sine',.04);
+      if(left===0)api.over('ALL DARTS THROWN','Score '+api.getScore(),'Score '+api.getScore())}};
+  this.update=dt=>{t+=dt};
+  this.render=g=>{
+    for(let r=5;r>=1;r--){g.fillStyle=r%2?'#2a2236':'#e8d9a8';g.beginPath();g.arc(CX,CY,R*r/5,0,TAU);g.fill()}
+    g.fillStyle='#c0314a';g.beginPath();g.arc(CX,CY,R/10,0,TAU);g.fill();g.fillStyle='#2bbf6a';g.beginPath();g.arc(CX,CY,R/22,0,TAU);g.fill();
+    for(const d of darts){g.fillStyle='#ffe14d';g.fillRect(d.x-2,d.y-16,4,16);g.fillStyle='#ff4d6d';g.beginPath();g.arc(d.x,d.y,4,0,TAU);g.fill()}
+    if(mx!==undefined&&left>0){const ox=Math.sin(t*2.2)*18,oy=Math.cos(t*1.7)*14;g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(mx+ox,my+oy,12,0,TAU);g.stroke()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Darts left: '+left,16,30);g.textAlign='right';g.fillText(lastHit,W-16,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- GHOST MAZE (Pac-Man style) ---- */
+reg({id:'ghostmaze',name:'Ghost Maze',genre:'Maze',emoji:'👻',tag:'arcade',bg:'#050a18',
+ desc:'Eat every dot in the maze while the ghosts chase you. Grab a power pellet to turn the tables.',
+ hint:'Arrow keys or WASD to move. Dots are points. Power pellets let you eat ghosts for a short time.',
+ make(api){
+  const MAP=[
+   '###################',
+   '#........#........#',
+   '#o##.###.#.###.##o#',
+   '#.................#',
+   '#.##.#.#####.#.##.#',
+   '#....#...#...#....#',
+   '####.###.#.###.####',
+   '   #.#.......#.#   ',
+   '####.#.##-##.#.####',
+   '      ...G...      ',
+   '####.#.#####.#.####',
+   '   #.#.......#.#   ',
+   '####.#.#####.#.####',
+   '#........#........#',
+   '#.##.###.#.###.##.#',
+   '#o.#.....P.....#o.#',
+   '##.#.#.#####.#.#.##',
+   '#......#...#......#',
+   '#.##########.###.#.',
+   '###################'];
+  const CS=26,OX=(W-19*CS)/2,OY=40;
+  let walls,dots,pel,pac,ghosts,dir,want,tick,powerT,score_,lives;
+  function load(){walls=new Set();dots=new Set();pel=new Set();ghosts=[];
+    MAP.forEach((row,y)=>[...row].forEach((ch,x)=>{const k=x+','+y;if(ch==='#')walls.add(k);else if(ch==='.')dots.add(k);else if(ch==='o')pel.add(k);else if(ch==='P')pac={x,y};else if(ch==='G')ghosts.push({x,y,c:'#ff4d6d'},{x,y,c:'#39e6c3'})}));
+    dir={x:0,y:0};want={x:0,y:0};tick=0;powerT=0}
+  function reset(){lives=3;score_=0;load();api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{if(!d)return;const m={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]}[c];if(m)want={x:m[0],y:m[1]}};
+  this.pointer=()=>{};
+  const isWall=(x,y)=>walls.has(x+','+y);
+  this.update=dt=>{
+    tick+=dt;powerT=Math.max(0,powerT-dt);
+    if(tick>=.14){tick=0;
+      if(!isWall(pac.x+want.x,pac.y+want.y))dir=want;
+      if(!isWall(pac.x+dir.x,pac.y+dir.y)){pac.x+=dir.x;pac.y+=dir.y}
+      const k=pac.x+','+pac.y;
+      if(dots.has(k)){dots.delete(k);api.add(10)}
+      if(pel.has(k)){pel.delete(k);powerT=6;api.add(50)}
+      if(dots.size===0&&pel.size===0){api.over('MAZE CLEARED!','Lives left '+lives,'Score '+api.getScore());return}
+      for(const gh of ghosts){const opts=[[1,0],[-1,0],[0,1],[0,-1]].filter(([dx,dy])=>!isWall(gh.x+dx,gh.y+dy));
+        const best=opts.sort((a,b)=>Math.hypot(pac.x-(gh.x+a[0]),pac.y-(gh.y+a[1]))-Math.hypot(pac.x-(gh.x+b[0]),pac.y-(gh.y+b[1])));
+        const pick=powerT>0?opts[Math.floor(Math.random()*opts.length)]:(Math.random()<.2?opts[Math.floor(Math.random()*opts.length)]:best[0]);
+        if(pick){gh.x+=pick[0];gh.y+=pick[1]}}
+      for(const gh of ghosts){if(gh.x===pac.x&&gh.y===pac.y){
+        if(powerT>0){gh.x=9;gh.y=9;api.add(200)}
+        else{lives--;api.beep(160,.3,'sawtooth',.05,70);load();if(lives<=0){api.over('CAUGHT!','Score '+api.getScore(),'Score '+api.getScore());return}break}}}
+    }
+  };
+  this.render=g=>{
+    MAP.forEach((row,y)=>[...row].forEach((ch,x)=>{const X=OX+x*CS,Y=OY+y*CS;
+      if(ch==='#'){g.fillStyle='#1d3c8a';g.fillRect(X+1,Y+1,CS-2,CS-2)}
+    }));
+    g.fillStyle='#ffe14d';for(const k of dots){const[x,y]=k.split(',').map(Number);g.beginPath();g.arc(OX+x*CS+CS/2,OY+y*CS+CS/2,3,0,TAU);g.fill()}
+    g.fillStyle='#fff';for(const k of pel){const[x,y]=k.split(',').map(Number);g.beginPath();g.arc(OX+x*CS+CS/2,OY+y*CS+CS/2,7,0,TAU);g.fill()}
+    for(const gh of ghosts){g.fillStyle=powerT>0?'#4da6ff':gh.c;g.beginPath();g.arc(OX+gh.x*CS+CS/2,OY+gh.y*CS+CS/2,CS/2-2,Math.PI,0);g.lineTo(OX+gh.x*CS+CS-2,OY+gh.y*CS+CS-2);g.lineTo(OX+gh.x*CS+2,OY+gh.y*CS+CS-2);g.fill()}
+    g.fillStyle='#ffe14d';g.beginPath();g.arc(OX+pac.x*CS+CS/2,OY+pac.y*CS+CS/2,CS/2-3,0,TAU);g.fill();
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.textAlign='left';g.fillText('Lives '+'♥'.repeat(Math.max(0,lives)),16,28);g.textAlign='left';
+  };
+ }});
+
+/* ---- SOKOBAN (box pushing puzzle) ---- */
+reg({id:'sokoban',name:'Box Pusher',genre:'Puzzle',emoji:'📦',tag:'puzzle',bg:'#14120e',
+ desc:'Push every crate onto a target square. You can push crates, but never pull them.',
+ hint:'Arrow keys / WASD to move. Only push crates; stuck crates in corners can’t be moved.',
+ make(api){
+  const LEVEL=[
+   '########',
+   '#  .   #',
+   '#  $ # #',
+   '#  $ . #',
+   '#  @ $  #',
+   '#  .    #',
+   '#    #  #',
+   '########'];
+  const CS=54,OX=(W-8*CS)/2,OY=80;
+  let walls,goals,boxes,pl,moves,solved;
+  function load(){walls=new Set();goals=new Set();boxes=new Set();
+    LEVEL.forEach((row,y)=>[...row].forEach((ch,x)=>{const k=x+','+y;if(ch==='#')walls.add(k);if(ch==='.')goals.add(k);if(ch==='$')boxes.add(k);if(ch==='@')pl={x,y}}));
+    moves=0;solved=false}
+  function reset(){load();api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{if(!d||solved)return;const m={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]}[c];if(!m)return;
+    const nx=pl.x+m[0],ny=pl.y+m[1];if(walls.has(nx+','+ny))return;
+    const bk=nx+','+ny;
+    if(boxes.has(bk)){const bx=nx+m[0],by=ny+m[1];if(walls.has(bx+','+by)||boxes.has(bx+','+by))return;boxes.delete(bk);boxes.add(bx+','+by)}
+    pl={x:nx,y:ny};moves++;api.beep(500,.03,'sine',.03);api.setScore(Math.max(0,1000-moves*5));
+    if([...goals].every(k=>boxes.has(k))){solved=true;api.over('SOLVED!','In '+moves+' moves','Score '+api.getScore())}};
+  this.pointer=()=>{};this.update=()=>{};
+  this.render=g=>{
+    LEVEL.forEach((row,y)=>[...row].forEach((ch,x)=>{const X=OX+x*CS,Y=OY+y*CS,k=x+','+y;
+      if(walls.has(k)){g.fillStyle='#5a4a30';g.fillRect(X,Y,CS,CS);g.fillStyle='#3e321e';g.fillRect(X+4,Y+4,CS-8,CS-8)}
+      else{g.fillStyle='#2a241a';g.fillRect(X,Y,CS,CS);if(goals.has(k)){g.fillStyle='#ffe14d';g.beginPath();g.arc(X+CS/2,Y+CS/2,10,0,TAU);g.fill()}}
+      if(boxes.has(k)){g.fillStyle=goals.has(k)?'#2bbf6a':'#c0874a';rnd(X+5,Y+5,CS-10,CS-10,6);g.fill()}
+    }));
+    g.fillStyle='#ffb24d';g.beginPath();g.arc(OX+pl.x*CS+CS/2,OY+pl.y*CS+CS/2,CS/2-10,0,TAU);g.fill();
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.textAlign='left';g.fillText('Moves '+moves,OX,OY-16);
+  };
+ }});
+
+/* ---- MISSILE COMMAND ---- */
+reg({id:'missile',name:'Missile Command',genre:'Shooter',emoji:'🚀',tag:'shooter',bg:'#06080f',
+ desc:'Enemy missiles rain down on your cities. Fire defence shots and blow them up before they land.',
+ hint:'Click to fire an interceptor to that spot. Protect the cities at the bottom.',
+ make(api){
+  let cities,shots,enemies,booms,ammo,spawnT,wave,left;
+  function reset(){cities=[0,1,2,3,4,5].map(i=>({x:90+i*140,alive:true}));shots=[];enemies=[];booms=[];ammo=20;spawnT=0;wave=1;left=10;api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type!=='down'||ammo<=0)return;ammo--;const sx=W/2,sy=H-40;
+    shots.push({x:sx,y:sy,tx:x,ty:y,t:0,d:Math.hypot(x-sx,y-sy)});api.beep(800,.05,'square',.03)};
+  this.update=dt=>{
+    spawnT-=dt;if(spawnT<=0&&left>0){spawnT=Math.max(.5,2.2-wave*.15);left--;const sx=rr(40,W-40);enemies.push({x:sx,y:0,tx:rr(40,W-40),vy:40+wave*8})}
+    for(const s of shots){s.t+=dt*600;const f=Math.min(1,s.t/s.d);s.x=W/2+(s.tx-W/2)*f;s.y=H-40+(s.ty-(H-40))*f;if(f>=1)s.done=true}
+    for(const e of enemies){const d=Math.hypot(e.tx-e.x,H-e.y)||1;const sp=e.vy*dt;e.x+=(e.tx-e.x)/d*sp;e.y+=sp*(H-e.y)/d;e.landed=e.y>=H-40}
+    for(const s of shots)if(s.done&&!s.exploded){s.exploded=true;booms.push({x:s.tx,y:s.ty,r:0,t:0})}
+    for(const b of booms){b.t+=dt;b.r=Math.min(60,b.r+dt*160)}
+    for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];
+      for(const b of booms)if(b.r>10&&Math.hypot(e.x-b.x,e.y-b.y)<b.r){api.add(25);enemies.splice(i,1);api.beep(300,.1,'sawtooth',.04,120);break}}
+    for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];
+      if(e.landed||e.y>H-40){enemies.splice(i,1);const near=cities.filter(c=>c.alive).sort((a,b)=>Math.abs(a.x-e.x)-Math.abs(b.x-e.x))[0];if(near){near.alive=false;api.beep(160,.4,'sawtooth',.06,50)}}}
+    const alive=cities.filter(c=>c.alive).length;
+    if(alive===0){api.over('CITIES LOST','Wave '+wave,'Score '+api.getScore());return}
+    if(left===0&&enemies.length===0){wave++;left=8+wave*2;ammo=Math.min(30,ammo+10);api.add(100);}
+    for(let i=shots.length-1;i>=0;i--)if(shots[i].done&&booms.find(b=>b.x===shots[i].tx))shots.splice(i,1);
+    for(let i=booms.length-1;i>=0;i--)if(booms[i].t>1.2)booms.splice(i,1);
+  };
+  this.render=g=>{
+    g.fillStyle='#1a2236';g.fillRect(0,H-40,W,40);
+    for(const c of cities){g.fillStyle=c.alive?'#39e6c3':'#3a3a3a';g.fillRect(c.x-30,H-70,60,30);g.fillRect(c.x-15,H-90,30,20)}
+    g.strokeStyle='#ff4d6d';g.lineWidth=2;for(const e of enemies){g.beginPath();g.moveTo(e.x,0);g.lineTo(e.x-(e.tx-e.x)*.05,e.y-14);g.stroke();g.fillStyle='#ff4d6d';g.beginPath();g.arc(e.x,e.y,4,0,TAU);g.fill()}
+    g.strokeStyle='#ffe14d';for(const s of shots){g.beginPath();g.moveTo(W/2,H-40);g.lineTo(s.x,s.y);g.stroke()}
+    for(const b of booms){g.fillStyle='rgba(255,220,120,'+clamp(1-b.t/1.2,0,1)+')';g.beginPath();g.arc(b.x,b.y,b.r,0,TAU);g.fill()}
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.textAlign='left';g.fillText('Ammo '+ammo+'   Wave '+wave+'   Incoming '+(left+enemies.length),16,28);g.textAlign='left';
+  };
+ }});
+
+/* ---- LUNAR LANDER ---- */
+reg({id:'lander',name:'Lunar Lander',genre:'Physics',emoji:'🌙',tag:'arcade',bg:'#05060c',
+ desc:'Land your capsule softly on the flat pad. Watch your fuel and your speed.',
+ hint:'Up thrusts (uses fuel). Left and Right steer. Land gently and upright on the green pad.',
+ make(api){
+  let x,y,vx,vy,ang,fuel,pad,done;
+  function reset(){x=W/2+rr(-200,200);y=80;vx=rr(-30,30);vy=0;ang=0;fuel=100;pad={x:rr(150,W-250),w:110};done=false;api.setScore(0)}
+  this.start=reset;
+  this.update=dt=>{
+    if(done)return;
+    const thrust=api.keys.ArrowUp||api.keys.KeyW;
+    if(api.keys.ArrowLeft||api.keys.KeyA)ang-=2.4*dt;if(api.keys.ArrowRight||api.keys.KeyD)ang+=2.4*dt;
+    if(thrust&&fuel>0){const a=ang-Math.PI/2;vx+=Math.cos(a)*190*dt;vy+=Math.sin(a)*190*dt;fuel-=18*dt}
+    vy+=60*dt;x+=vx*dt;y+=vy*dt;
+    if(x<0)x=W;if(x>W)x=0;
+    if(y>=H-60){done=true;
+      const ok=x>pad.x&&x<pad.x+pad.w&&Math.abs(vy)<70&&Math.abs(vx)<40&&Math.abs(ang)<.3;
+      if(ok){const bonus=Math.round(fuel*5);api.add(500+bonus);api.over('LANDED!','Fuel left '+Math.round(fuel)+'%','Score '+api.getScore())}
+      else api.over('CRASHED!','Too fast or badly placed','Score '+api.getScore())}
+  };
+  this.pointer=()=>{};this.key=()=>{};
+  this.render=g=>{
+    g.fillStyle='#8da0c0';g.beginPath();g.moveTo(0,H-60);for(let i=0;i<=20;i++)g.lineTo(i*W/20,H-60-((i*37)%50));g.lineTo(W,H);g.lineTo(0,H);g.fill();
+    g.fillStyle='#2bbf6a';g.fillRect(pad.x,H-60,pad.w,6);
+    g.save();g.translate(x,y);g.rotate(ang);g.fillStyle='#e8e8e8';rnd(-12,-18,24,36,8);g.fill();
+    if((api.keys.ArrowUp||api.keys.KeyW)&&fuel>0){g.fillStyle='#ffb24d';g.beginPath();g.moveTo(-6,18);g.lineTo(0,34+Math.random()*8);g.lineTo(6,18);g.fill()}g.restore();
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.textAlign='left';g.fillText('Fuel '+Math.round(fuel)+'%   Speed '+Math.round(Math.hypot(vx,vy)),16,28);g.textAlign='left';
+  };
+ }});
+
+/* ---- PINBALL ---- */
+reg({id:'pinball',name:'Pinball',genre:'Arcade',emoji:'🎰',tag:'arcade',bg:'#100818',
+ desc:'Keep the ball in play with the flippers. Hit the bumpers to rack up points.',
+ hint:'Left flipper: Z or A. Right flipper: / or D. Space launches the ball.',
+ make(api){
+  let b,bumpers,lf,rf,launched,lives;
+  const BUMP=[[300,200],[500,200],[400,300],[260,320],[540,320]];
+  function reset(){b={x:W-40,y:H-80,vx:0,vy:0};bumpers=BUMP.map(([x,y])=>({x,y,r:28,flash:0}));lf=0;rf=0;launched=false;lives=3;api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{if(c==='KeyZ'||c==='KeyA')lf=d?1:0;if(c==='KeyX'||c==='KeyD'||c==='Slash')rf=d?1:0;if(c==='Space'&&d&&!launched){launched=true;b.vy=-900}};
+  this.pointer=()=>{};
+  const FL={l:{x:330,y:H-70,ang:0},r:{x:470,y:H-70,ang:0}};
+  this.update=dt=>{
+    const tl=lf?-.8:.5,tr=rf?.8:-.5;FL.l.ang+=(tl-FL.l.ang)*Math.min(1,dt*20);FL.r.ang+=(tr-FL.r.ang)*Math.min(1,dt*20);
+    if(!launched){b.x=W-40;b.y=H-80;return}
+    b.vy+=900*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+    if(b.x<12){b.x=12;b.vx=Math.abs(b.vx)}if(b.x>W-12){b.x=W-12;b.vx=-Math.abs(b.vx)}if(b.y<12){b.y=12;b.vy=Math.abs(b.vy)}
+    for(const bp of bumpers){const d=Math.hypot(b.x-bp.x,b.y-bp.y);if(d<bp.r+10){const nx=(b.x-bp.x)/d,ny=(b.y-bp.y)/d;const vn=b.vx*nx+b.vy*ny;b.vx-=2*vn*nx;b.vy-=2*vn*ny;b.vx+=nx*120;b.vy+=ny*120;b.x=bp.x+nx*(bp.r+10);b.y=bp.y+ny*(bp.r+10);bp.flash=.25;api.add(50);api.beep(700,.05,'square',.04)}}
+    for(const f of[FL.l,FL.r]){const side=f===FL.l?1:-1;const ext=f===FL.l?lf:rf;
+      if(Math.abs(b.x-f.x)<60&&Math.abs(b.y-f.y)<14&&b.vy>0&&ext){b.vy=-820;b.vx=(b.x-f.x)*4;api.beep(500,.05,'sine',.05)}}
+    if(b.y>H-6){lives--;launched=false;api.beep(160,.3,'sawtooth',.05,70);if(lives<=0){api.over('GAME OVER','Balls used up','Score '+api.getScore());return}b.vx=0;b.vy=0}
+    for(const bp of bumpers)bp.flash=Math.max(0,bp.flash-dt);
+  };
+  this.render=g=>{
+    g.strokeStyle='#ff4d6d';g.lineWidth=6;g.beginPath();g.moveTo(0,H);g.lineTo(0,0);g.lineTo(W,0);g.lineTo(W,H);g.stroke();
+    for(const bp of bumpers){g.fillStyle=bp.flash>0?'#fff':'#b06dff';g.beginPath();g.arc(bp.x,bp.y,bp.r,0,TAU);g.fill()}
+    g.fillStyle='#ffe14d';g.save();g.translate(FL.l.x,FL.l.y);g.rotate(FL.l.ang);rnd(-60,-7,120,14,6);g.fill();g.restore();
+    g.save();g.translate(FL.r.x,FL.r.y);g.rotate(FL.r.ang);rnd(-60,-7,120,14,6);g.fill();g.restore();
+    g.fillStyle='#fff';g.beginPath();g.arc(b.x,b.y,9,0,TAU);g.fill();
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.textAlign='left';g.fillText('Balls '+lives,16,28);g.textAlign='left';
+  };
+ }});
+
+/* ---- BLACKJACK vs DEALER ---- */
+reg({id:'blackjack',name:'Blackjack',genre:'Card Game',emoji:'🂡',tag:'brain',bg:'#0d3d24',
+ desc:'Get closer to 21 than the dealer without going over. Win 100 points per hand you beat the dealer.',
+ hint:'H = hit (take a card), S = stand. Beat the dealer or bust them.',
+ make(api){
+  const SUITS=['♠','♥','♦','♣'],RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  let deck,pl,dl,state,msg,round;
+  function draw(){if(deck.length<15)newDeck();return deck.pop()}
+  function newDeck(){deck=[];for(const s of SUITS)for(const r of RANKS)deck.push({r,s});for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}}
+  function val(h){let t=0,a=0;for(const c of h){if(c.r==='A'){a++;t+=11}else if('JQK'.includes(c.r))t+=10;else t+=+c.r}while(t>21&&a){t-=10;a--}return t}
+  function deal(){pl=[draw(),draw()];dl=[draw(),draw()];state='play';msg='Hit or stand?'}
+  function reset(){newDeck();round=0;api.setScore(0);deal()}
+  this.start=reset;
+  function settle(){while(val(dl)<17)dl.push(draw());const p=val(pl),d=val(dl);
+    if(p>21)msg='Bust! Dealer wins.';else if(d>21||p>d){msg='You win!';api.add(100)}else if(p===d)msg='Push.';else msg='Dealer wins.';
+    state='done';round++}
+  this.key=(c,d)=>{if(!d)return;
+    if(state==='play'){if(c==='KeyH'){pl.push(draw());if(val(pl)>21)settle()}if(c==='KeyS')settle()}
+    else if(state==='done'&&(c==='Space'||c==='Enter')){deal()}};
+  this.pointer=(x,y,type)=>{if(type!=='down')return;if(state==='done'){deal();return}
+    if(state==='play'){if(x<W/2){pl.push(draw());if(val(pl)>21)settle()}else settle()}};
+  this.update=()=>{};
+  function card(g,c,x,y,hide){g.fillStyle=hide?'#2a4fbf':'#fff';rnd(x,y,70,100,8);g.fill();if(!hide){g.fillStyle=(c.s==='♥'||c.s==='♦')?'#c0314a':'#111';g.font='700 20px system-ui';g.textAlign='left';g.fillText(c.r+c.s,x+8,y+24)}}
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='700 20px system-ui';g.textAlign='center';
+    g.fillText('Dealer '+(state==='done'?val(dl):'?'),W/2,70);
+    dl.forEach((c,i)=>card(g,c,W/2-120+i*80,90,state==='play'&&i===1));
+    g.fillText('You '+val(pl),W/2,300);
+    pl.forEach((c,i)=>card(g,c,W/2-120+i*80,320,false));
+    g.font='800 26px system-ui';g.fillText(msg,W/2,470);
+    g.font='600 16px system-ui';g.fillStyle='#cfe';g.fillText(state==='play'?'H hit   S stand   (or tap left=hit, right=stand)':'Press Space or click for next hand',W/2,520);g.textAlign='left';
+  };
+ }});
+
+/* ---- SLOT MACHINE ---- */
+reg({id:'slots',name:'Lucky Slots',genre:'Chance',emoji:'🍒',tag:'arcade',bg:'#1a0c10',
+ desc:'Start with 100 coins. Spin the reels, match symbols and build your bankroll. Watch out for losing streaks.',
+ hint:'Press Space or click SPIN. Three matching symbols pay big. Two cherries pay a little.',
+ make(api){
+  const SYM=['🍒','🍋','🔔','⭐','7️⃣'],PAY={'🍒':5,'🍋':8,'🔔':15,'⭐':30,'7️⃣':100};
+  let reels,coins,spinning,t,msg,bet;
+  function reset(){reels=['🍒','🍒','🍒'];coins=100;spinning=false;t=0;bet=10;msg='Press SPIN';api.setScore(coins)}
+  this.start=reset;
+  function spin(){if(spinning||coins<bet)return;coins-=bet;spinning=true;t=1;msg='Spinning…'}
+  this.key=(c,d)=>{if(d&&c==='Space')spin()};
+  this.pointer=(x,y,type)=>{if(type==='down')spin()};
+  this.update=dt=>{
+    if(!spinning)return;t-=dt;
+    if(Math.random()<.5)reels=reels.map(()=>SYM[Math.floor(Math.random()*SYM.length)]);
+    if(t<=0){spinning=false;reels=[0,1,2].map(()=>SYM[Math.floor(Math.random()*SYM.length)]);
+      if(reels[0]===reels[1]&&reels[1]===reels[2]){const w=bet*PAY[reels[0]];coins+=w;msg='JACKPOT! +'+w;api.add(w);api.beep(1000,.3,'sine',.05)}
+      else if(reels.filter(r=>r==='🍒').length===2){coins+=bet*2;msg='Two cherries: +'+bet*2}
+      else msg='No win. Try again.';
+      api.setScore(coins);
+      if(coins<bet){api.over('BROKE!','You ran out of coins','Score '+api.getScore())}}
+  };
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='700 26px system-ui';g.textAlign='center';g.fillText('Coins: '+coins+'   Bet: '+bet,W/2,80);
+    for(let i=0;i<3;i++){g.fillStyle='#fff';rnd(W/2-190+i*130,150,110,150,14);g.fill();g.font='70px system-ui';g.fillText(reels[i],W/2-135+i*130,240)}
+    g.fillStyle='#ffe14d';g.font='700 22px system-ui';g.fillText(msg,W/2,350);
+    g.fillStyle='#2bbf6a';rnd(W/2-110,400,220,56,14);g.fill();g.fillStyle='#071018';g.font='800 24px system-ui';g.fillText('SPIN',W/2,436);g.textAlign='left';
+  };
+ }});
+
+/* ---- ROCK PAPER SCISSORS (best of 5) ---- */
+reg({id:'rps',name:'Rock Paper Scissors',genre:'Classic',emoji:'✊',tag:'brain',bg:'#101820',
+ desc:'Play rock, paper, scissors against the CPU. First to three wins takes the match.',
+ hint:'Click ROCK, PAPER or SCISSORS (or press 1, 2, 3).',
+ make(api){
+  const OPT=['Rock','Paper','Scissors'],ICON=['✊','✋','✌️'];
+  let mine,cpu,pw,cw,res,lastRes;
+  function reset(){pw=0;cw=0;mine=-1;cpu=-1;res='Choose your move';api.setScore(0)}
+  this.start=reset;
+  function play(i){if(pw>=3||cw>=3)return;mine=i;cpu=Math.floor(Math.random()*3);
+    if(mine===cpu){res='Draw!'}else if((mine+1)%3===cpu){res='CPU wins the round';cw++}else{res='You win the round!';pw++;api.add(50)}
+    if(pw>=3)api.over('YOU WIN!',pw+' – '+cw,'Score '+api.getScore());
+    else if(cw>=3)api.over('CPU WINS',pw+' – '+cw,'Score '+api.getScore())}
+  this.key=(c,d)=>{if(!d)return;if(c==='Digit1')play(0);if(c==='Digit2')play(1);if(c==='Digit3')play(2)};
+  this.pointer=(x,y,type)=>{if(type!=='down')return;const i=Math.floor((x-(W/2-330))/220);if(y>H-200&&y<H-100&&i>=0&&i<3)play(i)};
+  this.update=()=>{};
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='800 90px system-ui';g.textAlign='center';g.textBaseline='middle';
+    g.fillText(cpu>=0?ICON[cpu]:'❔',W/2-180,190);g.fillText(mine>=0?ICON[mine]:'❔',W/2+180,190);
+    g.font='700 20px system-ui';g.fillText('CPU',W/2-180,270);g.fillText('You',W/2+180,270);
+    g.font='800 28px system-ui';g.fillStyle='#ffe14d';g.fillText(res,W/2,330);
+    g.fillStyle='#fff';g.font='700 22px system-ui';g.fillText('You '+pw+'   –   CPU '+cw,W/2,380);
+    for(let i=0;i<3;i++){g.fillStyle='#1d4f8a';rnd(W/2-330+i*220,H-200,200,100,16);g.fill();g.font='800 22px system-ui';g.fillStyle='#fff';g.fillText(ICON[i]+' '+OPT[i],W/2-230+i*220,H-150)}
+    g.textBaseline='alphabetic';g.textAlign='left';
+  };
+ }});
+
+/* ---- PIANO TILES (rhythm) ---- */
+reg({id:'piano',name:'Piano Tiles',genre:'Rhythm',emoji:'🎹',tag:'arcade',bg:'#0a0a14',
+ desc:'Tap the black tiles as they fall, one per column. Miss one or tap a white tile and it’s over.',
+ hint:'Keys D F J K (or click the column) hit the four lanes. Keep up as the speed rises.',
+ make(api){
+  const LANES=4,LW=W/LANES,TH=150;
+  let tiles,speed,spawnY,score_,nextLane,missed;
+  function reset(){tiles=[];speed=260;spawnY=-TH;score_=0;nextLane=0;missed=false;api.setScore(0)}
+  this.start=reset;
+  const KEYS={KeyD:0,KeyF:1,KeyJ:2,KeyK:3};
+  function hit(l){let best=null,bd=1e9;for(const t of tiles){if(t.lane!==l||t.done)continue;const d=Math.abs(t.y+TH-H+90);if(d<bd){bd=d;best=t}}
+    if(best&&bd<120){best.done=true;api.add(10+Math.floor(score_/20));score_++;api.beep(400+l*120,.06,'sine',.05)}
+    else{api.beep(160,.2,'sawtooth',.05,70);api.over('WRONG TILE!','Score '+score_,'Score '+api.getScore());missed=true}}
+  this.key=(c,d)=>{if(d&&c in KEYS)hit(KEYS[c])};
+  this.pointer=(x,y,type)=>{if(type==='down')hit(Math.floor(x/LW))};
+  this.update=dt=>{
+    speed=260+score_*3;
+    spawnY+=speed*dt;
+    if(spawnY>=0){spawnY=0;const lane=Math.floor(Math.random()*LANES);tiles.push({lane,y:-TH,done:false});}
+    for(const t of tiles)t.y+=speed*dt;
+    for(const t of tiles){if(!t.done&&t.y>H){api.over('MISSED!','Score '+score_,'Score '+api.getScore());return}}
+    tiles=tiles.filter(t=>t.y<H+TH);
+  };
+  this.render=g=>{
+    for(let l=0;l<LANES;l++){g.fillStyle=l%2?'#15152a':'#1c1c36';g.fillRect(l*LW,0,LW,H)}
+    for(const t of tiles){g.fillStyle=t.done?'#2bbf6a':'#0a0a0a';g.fillRect(t.lane*LW+3,t.y,LW-6,TH-6)}
+    g.fillStyle='#fff';g.font='800 28px system-ui';g.textAlign='left';g.fillText('Score '+score_,16,40);g.textAlign='left';
+  };
+ }});
+
+/* ---- FRUIT SLICE ---- */
+reg({id:'fruit',name:'Fruit Slice',genre:'Arcade',emoji:'🍉',tag:'arcade',bg:'#0a1a10',
+ desc:'Fruit flies up out of the sea. Slice through it with your mouse. Don’t slice the bombs!',
+ hint:'Drag the mouse across fruit to slice it. Three missed fruit or one bomb ends the run.',
+ make(api){
+  let items,trail,spawnT,missed,score_;
+  const FRUIT=['🍎','🍊','🍉','🍌','🍇','🍓'];
+  function reset(){items=[];trail=[];spawnT=0;missed=0;score_=0;api.setScore(0)}
+  this.start=reset;
+  this.key=()=>{};
+  this.pointer=(x,y,type)=>{
+    if(type==='up'){trail=[];return}
+    trail.push({x,y,t:performance.now()});if(trail.length>12)trail.shift();
+    for(const it of items){if(!it.sliced&&Math.hypot(x-it.x,y-it.y)<34){it.sliced=true;
+      if(it.bomb){api.over('BOOM!','Sliced a bomb','Score '+api.getScore());return}
+      score_++;api.add(10);api.beep(700+Math.random()*300,.05,'sine',.04)}}
+  };
+  this.update=dt=>{
+    spawnT-=dt;if(spawnT<=0){spawnT=Math.max(.35,1.1-score_*.02);items.push({x:rr(60,W-60),y:H+30,vy:-rr(520,700),vx:rr(-120,120),bomb:Math.random()<.12,sliced:false,rot:0})}
+    for(const it of items){it.vy+=520*dt;it.y+=it.vy*dt;it.x+=it.vx*dt;it.rot+=dt*4}
+    for(const it of items)if(!it.sliced&&!it.bomb&&it.y>H+10&&it.vy>0){it.gone=true;missed++}
+    items=items.filter(it=>!(it.gone)&&it.y<H+120&&!it.sliced||(it.sliced&&it.y<H+120));
+    if(missed>=3){api.over('MISSED TOO MANY','Sliced '+score_,'Score '+api.getScore())}
+  };
+  this.render=g=>{
+    g.font='46px system-ui';g.textAlign='center';g.textBaseline='middle';
+    for(const it of items){g.save();g.translate(it.x,it.y);g.rotate(it.rot);
+      if(it.sliced){g.globalAlpha=.4}
+      g.fillText(it.bomb?'💣':FRUIT[Math.abs(Math.floor(it.x))%FRUIT.length],0,0);g.restore();g.globalAlpha=1}
+    g.strokeStyle='#ffffffaa';g.lineWidth=5;g.beginPath();trail.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.stroke();
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Sliced '+score_+'   Missed '+missed+'/3',16,28);
+  };
+ }});
+
+/* ---- TUG OF WAR (vs CPU) ---- */
+reg({id:'tug',name:'Tug of War',genre:'Button Mash',emoji:'🪢',tag:'arcade',bg:'#1a1418',
+ desc:'Mash your key to pull the rope to your side. The CPU pulls back. Win three rounds in a row.',
+ hint:'Press A or D (or tap left and right) as fast as you can. Keep the rope on your side.',
+ make(api){
+  let pos,wins,losses,cpuPow,t;
+  function reset(){pos=0;wins=0;losses=0;cpuPow=1.2;t=0;api.setScore(0)}
+  this.start=reset;
+  let mash=0;
+  this.key=(c,d)=>{if(d&&(c==='KeyA'||c==='KeyD'||c==='ArrowLeft'||c==='ArrowRight')){mash++}};
+  this.pointer=(x,y,type)=>{if(type==='down'){mash++}};
+  this.update=dt=>{
+    t+=dt;
+    const pull=Math.min(6,mash*.22);mash=Math.max(0,mash-dt*6);
+    pos+=(pull-cpuPow)*dt*0.9;
+    if(pos>1||pos<-1){if(pos>1){wins++;api.add(100);api.beep(900,.2,'sine',.05)}else{losses++;api.beep(160,.3,'sawtooth',.05,70)}pos=0;cpuPow=1+Math.min(2.5,wins*.25+t/20);
+      if(wins>=5)api.over('YOU WIN!','Five rounds won','Score '+api.getScore());
+      else if(losses>=3)api.over('CPU WINS','Three rounds lost','Score '+api.getScore())}
+  };
+  this.render=g=>{
+    g.fillStyle='#8a6a3a';g.fillRect(0,H/2-6,W,12);
+    g.fillStyle='#39e6c3';g.fillRect(60,H/2-80,6,160);g.fillStyle='#ff4d6d';g.fillRect(W-66,H/2-80,6,160);
+    const mx=W/2+pos*(W/2-90);g.fillStyle='#ffe14d';g.beginPath();g.arc(mx,H/2,22,0,TAU);g.fill();
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';g.fillText('Wins '+wins+' / 5    Losses '+losses+' / 3',W/2,100);
+    g.font='600 16px system-ui';g.fillText('Mash A/D or click!',W/2,H-60);g.textAlign='left';
+  };
+ }});
+
+/* ---- DUCK GALLERY ---- */
+reg({id:'duck',name:'Duck Gallery',genre:'Shooter',emoji:'🦆',tag:'shooter',bg:'#0e1a2e',
+ desc:'Ducks waddle across the shooting gallery. Click as many as you can in 40 seconds. Golden ducks are worth triple.',
+ hint:'Click the ducks to hit them. Golden ducks are worth triple. You have 40 seconds.',
+ make(api){
+  let ducks,left,hits,spawnT,fx;
+  function reset(){ducks=[];left=40;hits=0;spawnT=0;fx=[];api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type!=='down')return;
+    for(let i=ducks.length-1;i>=0;i--){const d=ducks[i];if(Math.abs(x-d.x)<d.w/2&&Math.abs(y-d.y)<26){ducks.splice(i,1);hits++;api.add(d.gold?90:30);api.beep(d.gold?1200:700,.1,'sine',.05);fx.push({x:d.x,y:d.y,t:.4});return}}
+    api.beep(200,.05,'square',.03)};
+  this.update=dt=>{
+    left-=dt;if(left<=0){api.over('TIME!','Ducks hit '+hits,'Score '+api.getScore());return}
+    spawnT-=dt;if(spawnT<=0&&ducks.length<6){spawnT=.7+Math.random()*.7;const dir=Math.random()<.5?1:-1;ducks.push({x:dir>0?-40:W+40,y:rr(140,H-140),vx:dir*rr(70,150),w:70,gold:Math.random()<.12})}
+    for(const d of ducks)d.x+=d.vx*dt;
+    ducks=ducks.filter(d=>d.x>-80&&d.x<W+80);
+    for(const f of fx)f.t-=dt;fx=fx.filter(f=>f.t>0);
+  };
+  this.render=g=>{
+    g.fillStyle='#2a4a6a';g.fillRect(0,H-70,W,70);
+    for(const d of ducks){g.fillStyle=d.gold?'#ffd23a':'#8a6a3a';g.beginPath();g.ellipse(d.x,d.y,34,22,0,0,TAU);g.fill();
+      g.fillStyle=d.gold?'#fff3b0':'#e8e8e8';g.beginPath();g.arc(d.x+(d.vx>0?26:-26),d.y-14,14,0,TAU);g.fill();
+      g.fillStyle='#ffb24d';g.fillRect(d.x+(d.vx>0?36:-44),d.y-18,8,6)}
+    for(const f of fx){g.strokeStyle='rgba(255,255,255,'+f.t*2.5+')';g.lineWidth=3;g.beginPath();g.arc(f.x,f.y,50*(1-f.t/.4)+10,0,TAU);g.stroke()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Time '+Math.ceil(left)+'s   Hits '+hits,16,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- BALLOON POP ---- */
+reg({id:'balloon',name:'Balloon Pop',genre:'Reflex',emoji:'🎈',tag:'arcade',bg:'#0d1424',
+ desc:'Balloons float up the screen. Pop the colourful ones, but leave the bombs alone.',
+ hint:'Click balloons to pop them. A bomb costs you a life. Pop 40 to win!',
+ make(api){
+  let bals,pops,lives,spawnT,t;
+  const COL=['#ff4d6d','#39e6c3','#ffe14d','#4da6ff','#b06dff'];
+  function reset(){bals=[];pops=0;lives=3;spawnT=0;t=0;api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type!=='down')return;
+    for(let i=bals.length-1;i>=0;i--){const b=bals[i];if(Math.hypot(x-b.x,y-b.y)<b.r){bals.splice(i,1);
+      if(b.bomb){lives--;api.beep(160,.3,'sawtooth',.05,70);if(lives<=0){api.over('BOOM!','Popped '+pops,'Score '+api.getScore())}}
+      else{pops++;api.add(10);api.beep(600+pops*20,.06,'sine',.04);if(pops>=40)api.over('YOU DID IT!','Popped 40 balloons','Score '+api.getScore())}
+      return}}};
+  this.update=dt=>{
+    t+=dt;spawnT-=dt;if(spawnT<=0){spawnT=Math.max(.35,1-t*.01);bals.push({x:rr(50,W-50),y:H+40,r:34,vy:-rr(70,120)-t*.5,bomb:Math.random()<.15,c:COL[Math.floor(Math.random()*COL.length)]})}
+    for(const b of bals){b.y+=b.vy*dt;b.x+=Math.sin(b.y/40)*.4}
+    for(let i=bals.length-1;i>=0;i--)if(bals[i].y<-60){if(!bals[i].bomb){lives--;if(lives<=0){api.over('POPPED OUT','You missed too many','Score '+api.getScore());return}}bals.splice(i,1)}
+  };
+  this.render=g=>{
+    for(const b of bals){g.fillStyle=b.bomb?'#222':b.c;g.beginPath();g.ellipse(b.x,b.y,b.r*.85,b.r,0,0,TAU);g.fill();
+      g.strokeStyle='#fff8';g.lineWidth=2;g.beginPath();g.moveTo(b.x,b.y+b.r);g.lineTo(b.x,b.y+b.r+24);g.stroke();
+      if(b.bomb){g.fillStyle='#ff4d6d';g.font='700 20px system-ui';g.textAlign='center';g.fillText('✖',b.x,b.y+6);g.textAlign='left'}}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.fillText('Popped '+pops+'/40   Lives '+lives,16,30);
+  };
+ }});
+
+/* ---- CATCH THE EGGS ---- */
+reg({id:'eggs',name:'Egg Catcher',genre:'Arcade',emoji:'🥚',tag:'arcade',bg:'#1a1c10',
+ desc:'Hens drop eggs from the top. Move your basket to catch them. Crack three and you’re out.',
+ hint:'Move with the mouse or ← → / A D. Golden eggs are worth 5 points.',
+ make(api){
+  let bx,eggs,cracked,spawnT,score_;
+  function reset(){bx=W/2;eggs=[];cracked=0;spawnT=0;score_=0;api.setScore(0)}
+  this.start=reset;
+  this.key=()=>{};
+  this.pointer=(x)=>{bx=clamp(x,60,W-60)};
+  this.update=dt=>{
+    if(api.keys.ArrowLeft||api.keys.KeyA)bx-=420*dt;if(api.keys.ArrowRight||api.keys.KeyD)bx+=420*dt;bx=clamp(bx,60,W-60);
+    spawnT-=dt;if(spawnT<=0){spawnT=Math.max(.35,1.2-score_*.02);eggs.push({x:rr(40,W-40),y:90,vy:rr(140,200)+score_*4,gold:Math.random()<.1})}
+    for(let i=eggs.length-1;i>=0;i--){const e=eggs[i];e.y+=e.vy*dt;
+      if(e.y>H-70&&Math.abs(e.x-bx)<56){eggs.splice(i,1);score_+=e.gold?5:1;api.add(e.gold?50:10);api.beep(900,.05,'sine',.04)}
+      else if(e.y>H-40){eggs.splice(i,1);cracked++;api.beep(160,.2,'square',.04);if(cracked>=3){api.over('SPLAT!','Caught '+score_,'Score '+api.getScore());return}}}
+  };
+  this.render=g=>{
+    g.fillStyle='#8a6a3a';g.fillRect(0,H-40,W,40);
+    g.fillStyle='#c8a060';g.beginPath();g.moveTo(bx-56,H-70);g.lineTo(bx+56,H-70);g.lineTo(bx+40,H-40);g.lineTo(bx-40,H-40);g.closePath();g.fill();
+    for(const e of eggs){g.fillStyle=e.gold?'#ffd23a':'#fff';g.beginPath();g.ellipse(e.x,e.y,11,15,0,0,TAU);g.fill()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Caught '+score_+'   Cracked '+cracked+'/3',16,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- TOWER OF HANOI ---- */
+reg({id:'hanoi',name:'Tower of Hanoi',genre:'Puzzle',emoji:'🗼',tag:'puzzle',bg:'#11131c',
+ desc:'Move the whole stack from the left peg to the right peg. Only one disc at a time, and never a bigger disc on a smaller one.',
+ hint:'Click a peg to pick up its top disc, then click another peg to drop it. Fewest moves = best score.',
+ make(api){
+  const N=5;let pegs,sel,moves;
+  function reset(){pegs=[[],[],[]];for(let i=N;i>=1;i--)pegs[0].push(i);sel=-1;moves=0;api.setScore(1000)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type!=='down')return;const p=Math.floor(x/(W/3));if(p<0||p>2)return;
+    if(sel<0){if(pegs[p].length){sel=p}}
+    else{if(sel===p){sel=-1;return}
+      const d=pegs[sel][pegs[sel].length-1],top=pegs[p][pegs[p].length-1];
+      if(top===undefined||d<top){pegs[p].push(pegs[sel].pop());moves++;sel=-1;api.beep(500,.04,'sine',.03);api.setScore(Math.max(0,1000-moves*10));
+        if(pegs[2].length===N){api.over('SOLVED!','In '+moves+' moves','Score '+api.getScore())}}
+      else{sel=-1;api.beep(160,.1,'square',.03)}}};
+  this.update=()=>{};
+  this.render=g=>{
+    for(let p=0;p<3;p++){const cx=W/3*p+W/6;g.fillStyle='#4a4a5a';g.fillRect(cx-5,200,10,300);g.fillStyle='#5a5a6a';g.fillRect(cx-W/6+20,500,W/3-40,12);
+      pegs[p].forEach((d,i)=>{const w=40+d*34;const y=490-i*36;g.fillStyle=`hsl(${d*60},70%,60%)`;rnd(cx-w/2,y-30,w,30,10);g.fill()});
+      if(sel===p){g.strokeStyle='#ffe14d';g.lineWidth=3;g.strokeRect(cx-W/6+20,150,W/3-40,350)}}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';g.fillText('Moves: '+moves,W/2,80);g.textAlign='left';
+  };
+ }});
+
+/* ---- MINI SUDOKU (4x4) ---- */
+reg({id:'sudoku',name:'Mini Sudoku',genre:'Logic',emoji:'🔢',tag:'puzzle',bg:'#0c1222',
+ desc:'Fill the 4×4 grid with 1–4 so no row, column or 2×2 box repeats a number.',
+ hint:'Click a cell, then press 1–4 to fill it. Backspace clears a cell.',
+ make(api){
+  const SOL=[[1,2,3,4],[3,4,1,2],[2,1,4,3],[4,3,2,1]];
+  let grid,given,sel,solved;
+  function reset(){grid=SOL.map(r=>r.slice());given=grid.map(r=>r.map(()=>true));
+    // remove 9 numbers (the puzzle stays solvable because the rules are the same as the solution)
+    let k=9;while(k>0){const r=Math.floor(Math.random()*4),c=Math.floor(Math.random()*4);if(grid[r][c]){grid[r][c]=0;given[r][c]=false;k--}}
+    sel=null;solved=false;api.setScore(300)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type!=='down'||solved)return;const c=Math.floor((x-W/2+120)/60),r=Math.floor((y-120)/60);if(c>=0&&c<4&&r>=0&&r<4)sel=[r,c]};
+  this.key=(c,d)=>{if(!d||!sel||solved)return;const[r,cc]=sel;const digit=c.startsWith('Digit')?+c.slice(5):null;
+    if(c==='Backspace'&&!given[r][cc]){grid[r][cc]=0;return}
+    if(digit&&digit>=1&&digit<=4&&!given[r][cc]){grid[r][cc]=digit;api.beep(600,.04,'sine',.03);check()}};
+  function check(){if(grid.every((row,r)=>row.every((v,c)=>v===SOL[r][c]))){solved=true;api.add(200);api.over('SOLVED!','Nice logic!','Score '+api.getScore())}}
+  this.update=()=>{};
+  this.render=g=>{
+    for(let r=0;r<4;r++)for(let c=0;c<4;c++){const x=W/2-120+c*60,y=120+r*60;
+      g.fillStyle=((r>>1)+(c>>1))%2?'#1c2a48':'#243456';g.fillRect(x,y,60,60);
+      if(sel&&sel[0]===r&&sel[1]===c){g.strokeStyle='#ffe14d';g.lineWidth=3;g.strokeRect(x+2,y+2,56,56)}
+      if(grid[r][c]){g.fillStyle=given[r][c]?'#fff':'#39e6c3';g.font='800 30px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(grid[r][c],x+30,y+32)}}
+    g.strokeStyle='#fff';g.lineWidth=3;g.strokeRect(W/2-120,120,240,240);g.textBaseline='alphabetic';g.textAlign='left';
+    g.fillStyle='#fff';g.font='700 16px system-ui';g.fillText('Click a square, then press 1–4',W/2-120,400);
+  };
+ }});
+
+/* ---- POLE BALANCE ---- */
+reg({id:'balance',name:'Pole Balance',genre:'Balance',emoji:'🤸',tag:'arcade',bg:'#0a1622',
+ desc:'Keep the pole balanced on your fingertip. It gets wobblier the longer you last. How long can you hold it?',
+ hint:'Move the mouse left and right, or use ← → / A D, to keep the pole upright.',
+ make(api){
+  let ang,av,t,mx;
+  function reset(){ang=0;av=0;t=0;mx=undefined;api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x)=>{mx=x};
+  this.update=dt=>{
+    t+=dt;api.setScore(Math.floor(t*10));
+    const grav=Math.sin(ang)*(9+t*.08);av+=grav*dt;
+    if(api.keys.ArrowLeft||api.keys.KeyA)av-=5*dt;if(api.keys.ArrowRight||api.keys.KeyD)av+=5*dt;
+    if(mx!==undefined){av+=(mx-W/2)*.00004*dt*60}
+    av*=.995;ang+=av*dt;
+    if(Math.abs(ang)>1.1){api.over('FELL!','Balanced for '+t.toFixed(1)+' s','Score '+api.getScore())}
+  };
+  this.render=g=>{
+    const bx=W/2,by=H-120,len=260;
+    g.fillStyle='#39e6c3';g.beginPath();g.arc(bx,by,20,0,TAU);g.fill();
+    g.save();g.translate(bx,by-10);g.rotate(ang);g.fillStyle='#ffe14d';g.fillRect(-6,-len,12,len);g.fillStyle='#ff4d6d';g.beginPath();g.arc(0,-len,14,0,TAU);g.fill();g.restore();
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';g.fillText('Balanced '+t.toFixed(1)+' s',W/2,60);g.textAlign='left';
+  };
+ }});
+
+/* ---- SUMO PUSH (2P local) ---- */
+reg({id:'sumo',name:'Sumo Push',genre:'2-Player Fighting',emoji:'🤼',tag:'2player',bg:'#1c1010',
+ desc:'Two sumo wrestlers, one ring. Push the other off the edge. Best of five bouts.',
+ hint:'P1: A / D to push, W to hop.  P2: ← / →  to push, ↑ to hop. Stay in the ring!',
+ make(api){
+  const RR=200,CX=W/2,CY=H/2;
+  let a,b,wins,round,over;
+  function place(){a={x:CX-80,y:CY,vx:0,vy:0,r:34,alive:true};b={x:CX+80,y:CY,vx:0,vy:0,r:34,alive:true}}
+  function reset(){wins=[0,0];round=1;over=false;place();api.setScore(0)}
+  this.start=reset;
+  this.key=()=>{};this.pointer=()=>{};
+  this.update=dt=>{
+    if(over)return;
+    const k=api.keys;
+    const acc=(p,l,r,up)=>{if(!p.alive)return;let ax=0;if(k[l])ax-=900;if(k[r])ax+=900;p.vx+=ax*dt;if(k[up]&&Math.abs(p.y-CY)<2)p.vy=-320}
+    acc(a,'KeyA','KeyD','KeyW');acc(b,'ArrowLeft','ArrowRight','ArrowUp');
+    for(const p of[a,b]){p.vy+=900*dt;p.vx*=.9;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>CY){p.y=CY;p.vy=0}}
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,ov=a.r+b.r-d;
+    if(ov>0){const nx=dx/d,ny=dy/d;a.x-=nx*ov/2;b.x+=nx*ov/2;const rel=(b.vx-a.vx)*nx;a.vx+=nx*rel*.4;b.vx-=nx*rel*.4}
+    const outA=Math.hypot(a.x-CX,a.y-CY)>RR+a.r*.5||a.y>CY+a.r+6,outB=Math.hypot(b.x-CX,b.y-CY)>RR+b.r*.5||b.y>CY+b.r+6;
+    if(outA||outB){if(outA)wins[1]++;if(outB)wins[0]++;api.add(100);
+      if(wins[0]>=3||wins[1]>=3){over=true;api.over(wins[0]>=3?'PLAYER 1 WINS!':'PLAYER 2 WINS!',wins[0]+' – '+wins[1],'Score '+api.getScore())}
+      else{round++;place()}}
+  };
+  this.render=g=>{
+    g.fillStyle='#5a3a2a';g.beginPath();g.arc(CX,CY,RR,0,TAU);g.fill();g.strokeStyle='#ffe14d';g.lineWidth=4;g.stroke();
+    for(const[p,c]of[[a,'#39e6c3'],[b,'#ff4d6d']]){g.fillStyle=c;g.beginPath();g.arc(p.x,p.y,p.r,0,TAU);g.fill();g.fillStyle='#222';g.fillRect(p.x-12,p.y-10,24,8)}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='center';g.fillText('P1 '+wins[0]+'  –  '+wins[1]+' P2   (round '+round+')',W/2,40);g.textAlign='left';
+  };
+ }});
+
+/* ---- MINI GOLF ---- */
+reg({id:'golf',name:'Mini Golf',genre:'Sports',emoji:'⛳',tag:'arcade',bg:'#0d3d24',
+ desc:'Putt the ball into the cup in as few strokes as you can. Eight holes, walls and sand traps.',
+ hint:'Click and drag back from the ball, then release to putt. Farther drag = harder hit.',
+ make(api){
+  const HOLES=[
+    {tee:[120,300],cup:[760,300],walls:[[400,150,20,300]]},
+    {tee:[100,120],cup:[800,440],walls:[[300,0,20,360],[600,200,20,360]]},
+    {tee:[120,420],cup:[780,120],walls:[[250,200,300,20]]},
+    {tee:[120,280],cup:[780,280],walls:[[300,120,20,320],[520,160,20,320]]},
+    {tee:[120,140],cup:[780,460],walls:[[200,300,400,20]]},
+    {tee:[120,460],cup:[800,100],walls:[[360,80,20,300],[560,180,20,300]]},
+    {tee:[120,300],cup:[790,300],walls:[[260,100,20,190],[260,310,20,190],[480,190,20,190],[480,20,20,120]]},
+    {tee:[100,200],cup:[810,400],walls:[[220,0,20,330],[440,230,20,330],[660,0,20,330]]}];
+  let hole,ball,stroke,total,aim,vel,moving,holeDone,drag;
+  function setHole(i){hole=i;const H2=HOLES[i];ball={x:H2.tee[0],y:H2.tee[1]};stroke=0;vel={x:0,y:0};moving=false;holeDone=false}
+  function reset(){total=0;setHole(0);api.setScore(1000)}
+  this.start=reset;
+  const cupR=16;
+  function hitWall(x,y,r){for(const[wx,wy,ww,wh]of HOLES[hole].walls){if(x+r>wx&&x-r<wx+ww&&y+r>wy&&y-r<wy+wh)return[wx,wy,ww,wh]}return null}
+  this.pointer=(x,y,type)=>{
+    if(moving||holeDone)return;
+    if(type==='down'){drag={x,y}}
+    if(type==='move'&&drag){aim={x,y}}
+    if(type==='up'&&drag){const dx=drag.x-x,dy=drag.y-y;const p=Math.min(Math.hypot(dx,dy),220);
+      if(p>8){const a=Math.atan2(dy,dx);vel={x:Math.cos(a)*p*5,y:Math.sin(a)*p*5};moving=true;stroke++;api.beep(260,.1,'square',.04)}
+      drag=null;aim=null}
+  };
+  this.update=dt=>{
+    if(!moving)return;
+    ball.x+=vel.x*dt;ball.y+=vel.y*dt;vel.x*=.985;vel.y*=.985;
+    if(ball.x<10||ball.x>W-10){vel.x*=-.8;ball.x=clamp(ball.x,10,W-10)}
+    if(ball.y<10||ball.y>H-10){vel.y*=-.8;ball.y=clamp(ball.y,10,H-10)}
+    const w=hitWall(ball.x,ball.y,8);
+    if(w){const cx=w[0]+w[2]/2,cy=w[1]+w[3]/2;if(Math.abs(ball.x-cx)/(w[2]/2)>Math.abs(ball.y-cy)/(w[3]/2))vel.x*=-.8;else vel.y*=-.8;ball.x+=Math.sign(vel.x)*3;ball.y+=Math.sign(vel.y)*3}
+    if(Math.hypot(vel.x,vel.y)<8){moving=false;vel={x:0,y:0};
+      if(Math.hypot(ball.x-HOLES[hole].cup[0],ball.y-HOLES[hole].cup[1])<cupR){holeDone=true;total+=stroke;api.add(Math.max(20,120-stroke*15));api.beep(1000,.3,'sine',.05);
+        setTimeout(()=>{if(hole<HOLES.length-1)setHole(hole+1);else api.over('COURSE DONE!','Total strokes '+total,'Score '+api.getScore())},900)}}
+    if(Math.hypot(ball.x-HOLES[hole].cup[0],ball.y-HOLES[hole].cup[1])<cupR&&Math.hypot(vel.x,vel.y)>40){ball.x+=0;}
+  };
+  this.render=g=>{
+    g.fillStyle='#1f7a4a';g.fillRect(0,0,W,H);
+    g.fillStyle='#7a5a2a';for(const[x,y,w,h]of HOLES[hole].walls)g.fillRect(x,y,w,h);
+    const c=HOLES[hole].cup;g.fillStyle='#000';g.beginPath();g.arc(c[0],c[1],cupR,0,TAU);g.fill();
+    g.fillStyle='#ff4d6d';g.fillRect(c[0],c[1]-60,2,44);g.fillRect(c[0]+2,c[1]-60,16,10);
+    g.fillStyle='#fff';g.beginPath();g.arc(ball.x,ball.y,8,0,TAU);g.fill();
+    if(drag&&aim){g.strokeStyle='#ffe14d';g.lineWidth=3;g.beginPath();g.moveTo(ball.x,ball.y);g.lineTo(ball.x+(drag.x-aim.x),ball.y+(drag.y-aim.y));g.stroke()}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Hole '+(hole+1)+'/8   Strokes '+stroke,16,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- DICE DUEL (vs CPU) ---- */
+reg({id:'dice',name:'Dice Duel',genre:'Dice Game',emoji:'🎲',tag:'brain',bg:'#14101e',
+ desc:'Roll two dice each turn against the CPU. Highest total takes the round. Best of seven rounds.',
+ hint:'Click ROLL. Chance matters, but a lucky streak wins big. Press Space to roll.',
+ make(api){
+  let me,cpu,rounds,myW,cpuW,msg;
+  const d6=()=>1+Math.floor(Math.random()*6);
+  function reset(){me=[1,1];cpu=[1,1];rounds=0;myW=0;cpuW=0;msg='Roll the dice!';api.setScore(0)}
+  this.start=reset;
+  function roll(){if(myW>=4||cpuW>=4)return;me=[d6(),d6()];cpu=[d6(),d6()];const a=me[0]+me[1],b=cpu[0]+cpu[1];rounds++;
+    if(a>b){myW++;api.add(a*10);msg='You win the round! ('+a+' vs '+b+')'}else if(b>a){cpuW++;msg='CPU wins the round ('+b+' vs '+a+')'}else msg='Tie!';
+    api.beep(600,.1,'sine',.04);
+    if(myW>=4)api.over('YOU WIN!',myW+' – '+cpuW,'Score '+api.getScore());
+    else if(cpuW>=4)api.over('CPU WINS',myW+' – '+cpuW,'Score '+api.getScore())}
+  this.key=(c,d)=>{if(d&&c==='Space')roll()};
+  this.pointer=(x,y,type)=>{if(type==='down')roll()};
+  this.update=()=>{};
+  function die(g,x,y,v){g.fillStyle='#fff';rnd(x,y,90,90,14);g.fill();g.fillStyle='#14101e';g.font='800 48px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(v,x+45,y+48);g.textBaseline='alphabetic';g.textAlign='left'}
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='700 22px system-ui';g.textAlign='center';
+    g.fillText('CPU  '+(cpu[0]+cpu[1]),W/2,130);
+    die(g,W/2-100,150,cpu[0]);die(g,W/2+10,150,cpu[1]);
+    g.fillText('You  '+(me[0]+me[1]),W/2,330);
+    die(g,W/2-100,350,me[0]);die(g,W/2+10,350,me[1]);
+    g.font='800 26px system-ui';g.fillStyle='#ffe14d';g.fillText(msg,W/2,480);
+    g.font='700 18px system-ui';g.fillStyle='#fff';g.fillText('You '+myW+' – '+cpuW+' CPU   (first to 4)',W/2,520);
+    g.fillStyle='#2bbf6a';rnd(W/2-90,40,180,48,14);g.fill();g.fillStyle='#071018';g.font='800 22px system-ui';g.textBaseline='middle';g.fillText('ROLL',W/2,64);g.textBaseline='alphabetic';g.textAlign='left';
+  };
+ }});
+
+/* ---- HANGMAN ---- */
+reg({id:'hangman',name:'Hangman',genre:'Word Game',emoji:'🔤',tag:'brain',bg:'#101418',
+ desc:'Guess the hidden word one letter at a time before you run out of guesses.',
+ hint:'Type letters on your keyboard. Six wrong guesses and the round is lost.',
+ make(api){
+  const WORDS=['planet','rocket','castle','dragon','jungle','garden','window','coffee','orbit','laser','thunder','magnet','puzzle','galaxy','pirate','shadow','monster','kitten','bubble','rainbow'];
+  let word,guessed,wrong,won,lost,rounds;
+  function newWord(){word=WORDS[Math.floor(Math.random()*WORDS.length)];guessed=new Set();wrong=0}
+  function reset(){rounds=0;newWord();api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{if(!d)return;const m=/^Key([A-Z])$/.exec(c);if(!m)return;const l=m[1].toLowerCase();
+    if(guessed.has(l))return;guessed.add(l);
+    if(word.includes(l)){api.add(10);api.beep(800,.05,'sine',.04)}
+    else{wrong++;api.beep(160,.1,'square',.04);
+      if(wrong>=6){api.over('HANGED!','The word was: '+word,'Score '+api.getScore());return}}
+    if([...word].every(ch=>guessed.has(ch))){rounds++;api.add(100);newWord()}};
+  this.pointer=()=>{};this.update=()=>{};
+  this.render=g=>{
+    const bx=W/2-200,by=420;g.strokeStyle='#e8e8e8';g.lineWidth=5;
+    g.beginPath();g.moveTo(bx-60,by);g.lineTo(bx+60,by);g.moveTo(bx,by);g.lineTo(bx,by-240);g.lineTo(bx+120,by-240);g.lineTo(bx+120,by-200);g.stroke();
+    if(wrong>0){g.beginPath();g.arc(bx+120,by-180,20,0,TAU);g.stroke()}
+    if(wrong>1){g.beginPath();g.moveTo(bx+120,by-160);g.lineTo(bx+120,by-100);g.stroke()}
+    if(wrong>2){g.beginPath();g.moveTo(bx+120,by-140);g.lineTo(bx+90,by-110);g.stroke()}
+    if(wrong>3){g.beginPath();g.moveTo(bx+120,by-140);g.lineTo(bx+150,by-110);g.stroke()}
+    if(wrong>4){g.beginPath();g.moveTo(bx+120,by-100);g.lineTo(bx+95,by-60);g.stroke()}
+    if(wrong>5){g.beginPath();g.moveTo(bx+120,by-100);g.lineTo(bx+145,by-60);g.stroke()}
+    g.fillStyle='#fff';g.font='800 48px ui-monospace,monospace';g.textAlign='center';
+    g.fillText([...word].map(ch=>guessed.has(ch)?ch:'_').join(' '),W/2+120,200);
+    g.font='600 18px system-ui';g.fillStyle='#8da0c0';g.fillText('Wrong: '+wrong+'/6    Words solved: '+rounds,W/2+120,260);
+    g.fillText('Guessed: '+[...guessed].join(' '),W/2+120,300);g.textAlign='left';
+  };
+ }});
+
+/* ---- STOP THE CLOCK ---- */
+reg({id:'stopclock',name:'Stop The Clock',genre:'Timing',emoji:'⏱️',tag:'arcade',bg:'#0b1220',
+ desc:'Press the button when the timer shows exactly 10.00 seconds. Get closer to 10 each try to score.',
+ hint:'Click or press Space when the clock says 10.00. The closer the better.',
+ make(api){
+  let t,running,tries,best,lastDiff,streak;
+  function reset(){t=0;running=true;tries=0;best=null;streak=0;lastDiff=null;api.setScore(0)}
+  this.start=reset;
+  function stop(){if(!running)return;running=false;const diff=Math.abs(t-10);lastDiff=diff;tries++;
+    const pts=Math.max(0,Math.round(100-diff*400));api.add(pts);if(pts>=80)streak++;else streak=0;
+    api.beep(pts>80?1100:500,.12,'sine',.05);
+    if(best===null||diff<best)best=diff;
+    setTimeout(()=>{if(tries>=10){api.over('DONE!','Best miss '+(best*1000|0)+' ms','Score '+api.getScore())}else{t=0;running=true}},900)}
+  this.key=(c,d)=>{if(d&&c==='Space')stop()};
+  this.pointer=(x,y,type)=>{if(type==='down')stop()};
+  this.update=dt=>{if(running)t+=dt};
+  this.render=g=>{
+    g.fillStyle='#fff';g.font='900 120px ui-monospace,monospace';g.textAlign='center';g.textBaseline='middle';
+    g.fillStyle=running?'#fff':'#39e6c3';g.fillText(t.toFixed(2),W/2,H/2-40);
+    g.font='700 20px system-ui';g.fillStyle='#8da0c0';
+    g.fillText('Stop at 10.00 — try '+(tries+1)+'/10',W/2,H/2+70);
+    if(lastDiff!==null){g.fillStyle='#ffe14d';g.fillText('Last miss: '+(lastDiff*1000|0)+' ms   Streak '+streak,W/2,H/2+110)}
+    g.textBaseline='alphabetic';g.textAlign='left';
+  };
+ }});
+
+/* ---- MARBLE DROP ---- */
+reg({id:'marble',name:'Marble Drop',genre:'Arcade',emoji:'🟣',tag:'arcade',bg:'#0f1020',
+ desc:'Drop marbles through a field of pegs. They bounce around and land in the buckets at the bottom. Hit the big buckets for the most points.',
+ hint:'Click along the top to drop a marble from that spot. You get 12 marbles.',
+ make(api){
+  const COLS=7,PEG_R=8;let pegs,marbles,buckets,left,score_;
+  function buildPegs(){pegs=[];for(let r=0;r<8;r++){const off=r%2?30:0;for(let c=0;c<11;c++)pegs.push({x:60+c*78+off,y:150+r*44})}}
+  function reset(){buildPegs();marbles=[];left=12;score_=0;buckets=[10,20,50,100,50,20,10];api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{if(type!=='down'||left<=0)return;if(y>140)return;left--;marbles.push({x:clamp(x,40,W-40),y:90,vx:rr(-20,20),vy:0,done:false})};
+  this.key=()=>{};
+  this.update=dt=>{
+    for(const m of marbles){if(m.done)continue;m.vy+=520*dt;m.x+=m.vx*dt;m.y+=m.vy*dt;
+      for(const p of pegs){const dx=m.x-p.x,dy=m.y-p.y,d=Math.hypot(dx,dy);if(d<PEG_R+7&&d>0){const nx=dx/d,ny=dy/d;m.x=p.x+nx*(PEG_R+7);m.y=p.y+ny*(PEG_R+7);const vn=m.vx*nx+m.vy*ny;if(vn<0){m.vx-=1.6*vn*nx;m.vy-=1.6*vn*ny}m.vx+=rr(-6,6)}}
+      if(m.x<8){m.x=8;m.vx=Math.abs(m.vx)}if(m.x>W-8){m.x=W-8;m.vx=-Math.abs(m.vx)}
+      if(m.y>H-70){m.done=true;const bw=W/COLS,bi=clamp(Math.floor(m.x/bw),0,COLS-1);const pts=buckets[bi];score_+=pts;api.add(pts);api.beep(400+pts*4,.1,'sine',.04)}}
+    marbles=marbles.filter(m=>!m.done||m.y<H+20);
+    if(left===0&&marbles.every(m=>m.done)){api.over('ALL MARBLES','Final score '+score_,'Score '+api.getScore())}
+  };
+  this.render=g=>{
+    g.fillStyle='#ffffff';for(const p of pegs){g.beginPath();g.arc(p.x,p.y,PEG_R,0,TAU);g.fill()}
+    const bw=W/COLS;for(let i=0;i<COLS;i++){g.fillStyle=buckets[i]>=50?'#ffe14d':'#4da6ff';g.fillRect(i*bw+2,H-60,bw-4,60);g.fillStyle='#071018';g.font='800 18px system-ui';g.textAlign='center';g.fillText(buckets[i],i*bw+bw/2,H-26)}
+    g.fillStyle='#ff4d6d';for(const m of marbles){if(!m.done){g.beginPath();g.arc(m.x,m.y,9,0,TAU);g.fill()}}
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Marbles left '+left+'   Score '+score_,16,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- PENGUIN SLIDE (ice) ---- */
+reg({id:'penguin',name:'Penguin Slide',genre:'Puzzle',emoji:'🐧',tag:'puzzle',bg:'#0b1a2a',
+ desc:'Slide across the ice. You keep sliding until you hit something. Reach the fish without running out of moves.',
+ hint:'Pick a direction with the arrows or WASD. You slide until you hit a wall or a block. 12 moves.',
+ make(api){
+  const N=9,CS=60,OX=(W-N*CS)/2,OY=70;
+  const MAP=[
+   '#########',
+   '#.......#',
+   '#..#..#.#',
+   '#..#.....',
+   '#.....#.#',
+   '#.#.......',
+   '#.#..#...',
+   '#.......#',
+   '#########'];
+  let walls,fish,p,moves;
+  function reset(){walls=new Set();MAP.forEach((r,y)=>[...r].forEach((c,x)=>{if(c==='#')walls.add(x+','+y)}));fish={x:7,y:5};p={x:1,y:6};moves=12;api.setScore(0)}
+  this.start=reset;
+  this.pointer=()=>{};this.update=()=>{};
+  const blocked=(x,y)=>x<0||y<0||x>=N||y>=MAP.length||walls.has(x+','+y);
+  function slide(dx,dy){let x=p.x,y=p.y;while(!blocked(x+dx,y+dy)){x+=dx;y+=dy;if(x===fish.x&&y===fish.y)break}
+    p={x,y};moves--;api.beep(500,.05,'sine',.03);
+    if(p.x===fish.x&&p.y===fish.y){api.add(moves*20+50);api.over('FISH CAUGHT!','Moves left '+moves,'Score '+api.getScore())}
+    else if(moves<=0){api.over('OUT OF MOVES','Try again','Score '+api.getScore())}}
+  this.key=(c,d)=>{if(!d)return;if(c==='ArrowLeft'||c==='KeyA')slide(-1,0);if(c==='ArrowRight'||c==='KeyD')slide(1,0);if(c==='ArrowUp'||c==='KeyW')slide(0,-1);if(c==='ArrowDown'||c==='KeyS')slide(0,1)};
+  this.render=g=>{
+    MAP.forEach((r,y)=>[...r].forEach((c,x)=>{const X=OX+x*CS,Y=OY+y*CS;
+      if(c==='#'){g.fillStyle='#1d4f8a';g.fillRect(X+2,Y+2,CS-4,CS-4)}else{g.fillStyle='#cfeaff';g.fillRect(X+2,Y+2,CS-4,CS-4)}}));
+    g.fillStyle='#ff9a3c';g.font='34px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('🐟',OX+fish.x*CS+CS/2,OY+fish.y*CS+CS/2);
+    g.fillText('🐧',OX+p.x*CS+CS/2,OY+p.y*CS+CS/2);g.textBaseline='alphabetic';
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Moves left: '+moves,OX,OY-20);g.textAlign='left';
+  };
+ }});
+
+/* ---- TAP RACE (2P) ---- */
+reg({id:'taprace',name:'Tap Race',genre:'2-Player Race',emoji:'🏁',tag:'2player',bg:'#101a14',
+ desc:'Both racers mash their keys to run. First across the finish line wins. Best of three races.',
+ hint:'P1: press A repeatedly.  P2: press L repeatedly. First to the finish wins the race.',
+ make(api){
+  const GOAL=100;let p1,p2,wins,over,flash;
+  function reset(){p1=0;p2=0;wins=[0,0];over=false;flash=0;api.setScore(0)}
+  this.start=reset;
+  this.key=(c,d)=>{if(!d||over)return;if(c==='KeyA')p1+=2;if(c==='KeyL')p2+=2};
+  this.pointer=()=>{};
+  this.update=dt=>{
+    if(over)return;
+    p1=Math.max(0,p1-dt*6);p2=Math.max(0,p2-dt*6);
+    if(p1>=GOAL||p2>=GOAL){const winner=p1>=GOAL?0:1;wins[winner]++;api.add(100);
+      if(wins[0]>=2||wins[1]>=2){over=true;api.over(wins[0]>=2?'PLAYER 1 WINS!':'PLAYER 2 WINS!',wins[0]+' – '+wins[1],'Score '+api.getScore());return}
+      p1=0;p2=0;flash=.4}
+    flash=Math.max(0,flash-dt);
+  };
+  this.render=g=>{
+    for(let l=0;l<2;l++){const y=H/2-120+l*200;g.fillStyle='#1d3a2a';g.fillRect(40,y,W-80,80);
+      const pos=(l?p2:p1)/GOAL;g.fillStyle=l?'#ff4d6d':'#39e6c3';g.fillRect(40,y,(W-80)*Math.min(1,pos),80);
+      g.fillStyle='#fff';g.fillRect(W-60,y,4,80)}
+    g.fillStyle='#fff';g.font='800 34px system-ui';g.textAlign='center';g.fillText('P1 mash A',W/2,H/2-140);g.fillText('P2 mash L',W/2,H/2+60);
+    g.font='700 20px system-ui';g.fillText('Wins '+wins[0]+' – '+wins[1]+' (first to 2)',W/2,80);
+    if(flash>0){g.fillStyle='#ffe14d';g.font='900 40px system-ui';g.fillText('RACE!',W/2,H-60)}g.textAlign='left';
+  };
+ }});
+
+/* ---- COOKIE CATCHER ---- */
+reg({id:'cookie',name:'Cookie Catcher',genre:'Arcade',emoji:'🍪',tag:'arcade',bg:'#1a1208',
+ desc:'Cookies fall from the sky. Catch the warm ones for points, but never catch a burnt one.',
+ hint:'Move the basket with the mouse or ← → / A D. Catch 30 cookies to win.',
+ make(api){
+  let bx,items,caught,spawnT,lives;
+  function reset(){bx=W/2;items=[];caught=0;spawnT=0;lives=3;api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x)=>{bx=clamp(x,50,W-50)};
+  this.key=()=>{};
+  this.update=dt=>{
+    if(api.keys.ArrowLeft||api.keys.KeyA)bx-=460*dt;if(api.keys.ArrowRight||api.keys.KeyD)bx+=460*dt;bx=clamp(bx,50,W-50);
+    spawnT-=dt;if(spawnT<=0){spawnT=Math.max(.3,.9-caught*.01);items.push({x:rr(30,W-30),y:-20,vy:rr(160,240),burnt:Math.random()<.2})}
+    for(let i=items.length-1;i>=0;i--){const it=items[i];it.y+=it.vy*dt;
+      if(it.y>H-70&&Math.abs(it.x-bx)<50){items.splice(i,1);if(it.burnt){lives--;api.beep(140,.3,'sawtooth',.05,70);if(lives<=0){api.over('BURNT!','Caught '+caught,'Score '+api.getScore());return}}else{caught++;api.add(10);api.beep(700+caught*10,.05,'sine',.04);if(caught>=30){api.over('COOKIE MASTER!','30 cookies caught','Score '+api.getScore());return}}}
+      else if(it.y>H+20)items.splice(i,1)}
+  };
+  this.render=g=>{
+    g.fillStyle='#8a6a3a';g.beginPath();g.moveTo(bx-50,H-60);g.lineTo(bx+50,H-60);g.lineTo(bx+36,H-30);g.lineTo(bx-36,H-30);g.closePath();g.fill();
+    g.font='34px system-ui';g.textAlign='center';g.textBaseline='middle';
+    for(const it of items)g.fillText(it.burnt?'💀':'🍪',it.x,it.y);
+    g.textBaseline='alphabetic';g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Cookies '+caught+'/30   Lives '+lives,16,30);g.textAlign='left';
+  };
+ }});
+
+/* ---- TIC TAC TOE (2P local) ---- */
+reg({id:'ttt2',name:'Tic Tac Toe',genre:'2-Player Strategy',emoji:'⭕',tag:'2player',bg:'#0d1424',
+ desc:'Classic noughts and crosses for two players on one screen. X goes first. Best of five games.',
+ hint:'Click a square on your turn. X goes first, O second.',
+ make(api){
+  const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const BX=W/2-180,BY=130,CS=120;
+  let b,turn,xw,ow,over,msg;
+  function winner(){for(const[a,c,d]of LINES)if(b[a]&&b[a]===b[c]&&b[a]===b[d])return b[a];return b.every(v=>v)?'draw':null}
+  function newGame(){b=Array(9).fill('');turn='X';over=false;msg='X to play'}
+  function reset(){xw=0;ow=0;newGame();api.setScore(0)}
+  this.start=reset;
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||over)return;
+    const c=Math.floor((x-BX)/CS),r=Math.floor((y-BY)/CS);if(c<0||c>2||r<0||r>2)return;
+    const i=r*3+c;if(b[i])return;
+    b[i]=turn;api.beep(turn==='X'?600:400,.08,'sine',.05);
+    const w=winner();
+    if(w){over=true;
+      if(w==='draw'){msg='Draw game';}else{msg=w+' wins!';if(w==='X')xw++;else ow++;api.add(100)}
+      if(xw>=3||ow>=3){api.over((xw>=3?'X':'O')+' WINS THE MATCH!',xw+' – '+ow,'Score '+api.getScore())}
+      else setTimeout(()=>{if(xw<3&&ow<3)newGame()},1300)}
+    else{turn=turn==='X'?'O':'X';msg=turn+' to play'}
+  };
+  this.update=()=>{};
+  this.render=g=>{
+    g.strokeStyle='#8da0c0';g.lineWidth=6;g.lineCap='round';
+    for(let k=1;k<3;k++){g.beginPath();g.moveTo(BX+k*CS,BY+10);g.lineTo(BX+k*CS,BY+3*CS-10);g.stroke();g.beginPath();g.moveTo(BX+10,BY+k*CS);g.lineTo(BX+3*CS-10,BY+k*CS);g.stroke()}
+    for(let i=0;i<9;i++){const cx=BX+(i%3)*CS+CS/2,cy=BY+((i/3)|0)*CS+CS/2;
+      if(b[i]==='X'){g.strokeStyle='#ff4d6d';g.beginPath();g.moveTo(cx-34,cy-34);g.lineTo(cx+34,cy+34);g.moveTo(cx+34,cy-34);g.lineTo(cx-34,cy+34);g.stroke()}
+      else if(b[i]==='O'){g.strokeStyle='#4da6ff';g.beginPath();g.arc(cx,cy,34,0,TAU);g.stroke()}}
+    g.fillStyle='#fff';g.font='800 24px system-ui';g.textAlign='center';g.fillText(msg,W/2,BY+3*CS+50);
+    g.font='700 18px system-ui';g.fillStyle='#8da0c0';g.fillText('X wins: '+xw+'   O wins: '+ow+'   (first to 3)',W/2,BY+3*CS+85);g.textAlign='left';
+  };
+ }});
+
+/* ---- DOTS AND BOXES (2P local) ---- */
+reg({id:'dots',name:'Dots and Boxes',genre:'2-Player Strategy',emoji:'🟦',tag:'2player',bg:'#101820',
+ desc:'Draw lines between the dots. Whoever closes a box takes it and goes again. Most boxes wins.',
+ hint:'Click between two neighbouring dots to draw a line. Closing a box gives you another turn.',
+ make(api){
+  const N=5,CS=110,OX=(W-(N-1)*CS)/2,OY=110;
+  let hLines,vLines,boxes,turn,scores,over;
+  function reset(){hLines=Array.from({length:N},()=>Array(N-1).fill(0));vLines=Array.from({length:N-1},()=>Array(N).fill(0));boxes=Array.from({length:N-1},()=>Array(N-1).fill(0));turn=1;scores=[0,0];over=false;api.setScore(0)}
+  this.start=reset;
+  function boxDone(r,c){return hLines[r][c]&&hLines[r+1][c]&&vLines[r][c]&&vLines[r][c+1]}
+  this.pointer=(x,y,type)=>{
+    if(type!=='down'||over)return;
+    let took=false;
+    // horizontal lines
+    for(let r=0;r<N;r++)for(let c=0;c<N-1;c++){const px=OX+c*CS,py=OY+r*CS;
+      if(Math.abs(y-py)<14&&x>px+12&&x<px+CS-12&&!hLines[r][c]){hLines[r][c]=turn;took=mark(r,c,'h')||took;return finish(took)}}
+    for(let r=0;r<N-1;r++)for(let c=0;c<N;c++){const px=OX+c*CS,py=OY+r*CS;
+      if(Math.abs(x-px)<14&&y>py+12&&y<py+CS-12&&!vLines[r][c]){vLines[r][c]=turn;took=mark(r,c,'v')||took;return finish(took)}}
+  };
+  function mark(r,c,kind){
+    let got=false;
+    for(const[br,bc]of kind==='h'?[[r-1,c],[r,c]]:[[r,c-1],[r,c]]){if(br>=0&&bc>=0&&br<N-1&&bc<N-1&&boxDone(br,bc)&&!boxes[br][bc]){boxes[br][bc]=turn;scores[turn-1]++;api.add(50);got=true}}
+    return got}
+  function finish(took){
+    api.beep(took?900:500,.08,'sine',.04);
+    if(scores[0]+scores[1]===(N-1)*(N-1)){over=true;api.over(scores[0]>scores[1]?'PLAYER 1 WINS!':scores[1]>scores[0]?'PLAYER 2 WINS!':'DRAW',scores[0]+' – '+scores[1],'Score '+api.getScore());return}
+    if(!took)turn=3-turn;
+  }
+  this.update=()=>{};
+  this.render=g=>{
+    for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){const b=boxes[r][c];if(b){g.fillStyle=b===1?'rgba(57,230,195,.35)':'rgba(255,77,109,.35)';g.fillRect(OX+c*CS+6,OY+r*CS+6,CS-12,CS-12)}}
+    for(let r=0;r<N;r++)for(let c=0;c<N-1;c++){g.strokeStyle=hLines[r][c]?(hLines[r][c]===1?'#39e6c3':'#ff4d6d'):'#26364e';g.lineWidth=hLines[r][c]?6:3;g.beginPath();g.moveTo(OX+c*CS,OY+r*CS);g.lineTo(OX+(c+1)*CS,OY+r*CS);g.stroke()}
+    for(let r=0;r<N-1;r++)for(let c=0;c<N;c++){g.strokeStyle=vLines[r][c]?(vLines[r][c]===1?'#39e6c3':'#ff4d6d'):'#26364e';g.lineWidth=vLines[r][c]?6:3;g.beginPath();g.moveTo(OX+c*CS,OY+r*CS);g.lineTo(OX+c*CS,OY+(r+1)*CS);g.stroke()}
+    g.fillStyle='#fff';for(let r=0;r<N;r++)for(let c=0;c<N;c++){g.beginPath();g.arc(OX+c*CS,OY+r*CS,7,0,TAU);g.fill()}
+    g.font='700 18px system-ui';g.textAlign='center';g.fillStyle='#fff';
+    g.fillText('Player 1 (teal): '+scores[0]+'      Player 2 (red): '+scores[1],W/2,50);
+    g.fillStyle=turn===1?'#39e6c3':'#ff4d6d';g.fillText(over?'':'Turn: '+(turn===1?'Player 1':'Player 2'),W/2,80);g.textAlign='left';
+  };
+ }});
+
+/* ---- SKI JUMP (timing) ---- */
+reg({id:'skijump',name:'Ski Jump',genre:'Timing',emoji:'⛷️',tag:'arcade',bg:'#0a1c30',
+ desc:'Race down the slope and press jump at the lip of the ramp. Hold the right moment for the longest flight.',
+ hint:'Press Space or click to jump. Jump near the edge of the ramp for a long, safe landing.',
+ make(api){
+  let phase,x,v,t,ramp,best,jumps,dist,landed;
+  function reset(){phase='run';x=0;v=0;t=0;jumps=0;best=0;dist=0;landed=null;ramp=rr(380,430);api.setScore(0)}
+  this.start=reset;
+  function jump(){if(phase!=='run')return;phase='air';const off=x-ramp;const quality=Math.max(0,1-Math.abs(off)/30);
+    dist=Math.round(100+quality*250+v*.8);api.beep(600,.1,'sine',.05);jumps++;t=0;landed=null}
+  this.key=(c,d)=>{if(d&&c==='Space')jump()};
+  this.pointer=(xx,yy,type)=>{if(type==='down')jump()};
+  this.update=dt=>{
+    if(phase==='run'){v=Math.min(520,v+220*dt);x+=v*dt;
+      if(x>ramp+60){phase='fall';dist=0;landed=null;t=0}}
+    else if(phase==='air'){t+=dt;if(t>1.4){phase='land';landed=dist;if(dist>best)best=dist;api.add(dist);
+      setTimeout(()=>{if(jumps>=5){api.over('ALL JUMPS DONE','Best jump '+best+' m','Score '+api.getScore())}else{phase='run';x=0;v=0;ramp=rr(380,430)}},1400)}}
+    else if(phase==='fall'){t+=dt;if(t>1.2){jumps++;phase='run';x=0;v=0;ramp=rr(380,430);if(jumps>=5)api.over('ALL JUMPS DONE','Best jump '+best+' m','Score '+api.getScore())}}
+  };
+  this.render=g=>{
+    g.fillStyle='#e8f4ff';g.beginPath();g.moveTo(0,H-160);g.lineTo(W,H-160);g.lineTo(W,H);g.lineTo(0,H);g.fill();
+    g.strokeStyle='#5a7a9a';g.lineWidth=4;g.beginPath();g.moveTo(0,H-160);g.lineTo(ramp+60,H-160);g.stroke();
+    g.fillStyle='#8a6a3a';g.beginPath();g.moveTo(ramp-60,H-160);g.lineTo(ramp,H-200);g.lineTo(ramp+60,H-160);g.fill();
+    const sx=phase==='run'?x:ramp+60,sy=phase==='air'?H-260-(t*(1.4-t)*200):H-180;
+    g.fillStyle='#ff4d6d';g.beginPath();g.arc(sx,sy-20,10,0,TAU);g.fill();g.fillRect(sx-8,sy-10,16,20);
+    g.fillStyle='#fff';g.font='700 18px system-ui';g.textAlign='left';g.fillText('Jump '+Math.min(5,jumps+1)+'/5   Best '+best+' m',16,30);
+    if(landed!==null){g.fillStyle='#ffe14d';g.font='800 36px system-ui';g.textAlign='center';g.fillText(landed+' m!',W/2,160);g.textAlign='left'}
+  };
+ }});
+
+/* ---- CALCULATOR (app) ---- */
+reg({id:'calc',name:'Calculator',genre:'App',emoji:'🧮',tag:'app',dom:true,bg:'#111',
+ desc:'A simple calculator app. Works like the one on your phone: + − × ÷, percentages, and clear.',
+ make(api){
+  const dom=api.dom;
+  dom.innerHTML=`<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0f18;font:16px system-ui;color:#fff">
+   <div style="width:320px;background:#161c2b;border:1px solid #ffffff20;border-radius:18px;padding:16px;box-shadow:0 20px 60px #0008">
+    <div id="cDisp" style="text-align:right;font:300 42px system-ui;min-height:60px;overflow:hidden;padding:8px 6px;word-break:break-all">0</div>
+    <div id="cBtns" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px"></div></div></div>`;
+  const disp=dom.querySelector('#cDisp'),btns=dom.querySelector('#cBtns');
+  let cur='0',prev=null,op=null,fresh=true;
+  const LABELS=['C','±','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0','.','='];
+  function show(){disp.textContent=cur}
+  function calc(a,b,o){a=+a;b=+b;if(o==='+')return a+b;if(o==='−')return a-b;if(o==='×')return a*b;if(o==='÷')return b?a/b:0;return b}
+  function press(l){
+    if(/^[0-9]$/.test(l)){if(fresh){cur=l;fresh=false}else cur=cur==='0'?l:cur+l}
+    else if(l==='.'){if(fresh){cur='0.';fresh=false}else if(!cur.includes('.'))cur+='.'}
+    else if(l==='C'){cur='0';prev=null;op=null;fresh=true}
+    else if(l==='±')cur=String(-(+cur));
+    else if(l==='%')cur=String(+cur/100);
+    else if(l==='='){if(op){cur=String(+calc(prev,cur,op).toFixed(10));prev=null;op=null;fresh=true}}
+    else{if(op&&!fresh){cur=String(+calc(prev,cur,op).toFixed(10))}prev=cur;op=l;fresh=true}
+    show()}
+  LABELS.forEach(l=>{const b=document.createElement('button');b.textContent=l;
+    const op=['÷','×','−','+','='].includes(l),top=['C','±','%'].includes(l);
+    b.style.cssText=`height:58px;border:0;border-radius:14px;font:600 22px system-ui;cursor:pointer;color:#fff;background:${op?'#ff9a3c':top?'#3a4560':'#252d44'}${l==='0'?';grid-column:span 2':''}`;
+    b.onclick=()=>press(l);btns.appendChild(b)});
+  this.start=()=>{cur='0';prev=null;op=null;fresh=true;show()};
+  this.update=()=>{};this.render=()=>{};this.pointer=()=>{};this.key=(c,d)=>{};
+  show();
+ }});
+
+/* ---- STOPWATCH (app) ---- */
+reg({id:'stopwatch',name:'Stopwatch',genre:'App',emoji:'⏱️',tag:'app',dom:true,bg:'#111',
+ desc:'A stopwatch with lap times. Start, stop, record laps and reset.',
+ make(api){
+  const dom=api.dom;
+  dom.innerHTML=`<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0f18;font:16px system-ui;color:#fff">
+   <div style="width:360px;text-align:center">
+    <div id="swTime" style="font:300 58px ui-monospace,monospace;margin:20px 0">00:00.00</div>
+    <div style="display:flex;gap:10px;justify-content:center">
+     <button id="swStart" style="padding:12px 24px;border:0;border-radius:10px;background:#2bbf6a;color:#071018;font:700 16px system-ui;cursor:pointer">Start</button>
+     <button id="swLap" style="padding:12px 24px;border:0;border-radius:10px;background:#3a4560;color:#fff;font:700 16px system-ui;cursor:pointer">Lap</button>
+     <button id="swReset" style="padding:12px 24px;border:0;border-radius:10px;background:#ff4d6d;color:#fff;font:700 16px system-ui;cursor:pointer">Reset</button>
+    </div>
+    <div id="swLaps" style="margin-top:18px;max-height:260px;overflow:auto;font:15px ui-monospace,monospace;color:#cfe"></div></div></div>`;
+  const tEl=dom.querySelector('#swTime'),laps=dom.querySelector('#swLaps'),sb=dom.querySelector('#swStart');
+  let elapsed=0,running=false,startedAt=0,lapStart=0,lapN=0,iv=null;
+  function fmt(ms){const m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60,c=Math.floor(ms/10)%100;return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(c).padStart(2,'0')}
+  function now(){return running?elapsed+(performance.now()-startedAt):elapsed}
+  function tick(){tEl.textContent=fmt(now())}
+  function toggle(){if(running){elapsed+=performance.now()-startedAt;running=false;sb.textContent='Start';sb.style.background='#2bbf6a';clearInterval(iv);tick()}
+    else{startedAt=performance.now();running=true;sb.textContent='Stop';sb.style.background='#ffb24d';iv=setInterval(tick,30)}}
+  function lap(){if(!running&&elapsed===0)return;lapN++;const total=now();const split=total-lapStart;lapStart=total;
+    const row=document.createElement('div');row.style.cssText='padding:6px 0;border-bottom:1px solid #ffffff14;display:flex;justify-content:space-between';
+    row.innerHTML='<span>Lap '+lapN+'</span><span>'+fmt(split)+'</span>';laps.prepend(row)}
+  function reset(){if(running)toggle();elapsed=0;lapStart=0;lapN=0;laps.innerHTML='';tick()}
+  dom.querySelector('#swStart').onclick=toggle;dom.querySelector('#swLap').onclick=lap;dom.querySelector('#swReset').onclick=reset;
+  this.start=reset;this.update=()=>{};this.render=()=>{};this.pointer=()=>{};this.key=()=>{};
+  this.destroy=()=>clearInterval(iv);
+  tick();
+ }});
+
 /* ======================================================= HUB ======================================================= */
 const grid=$('grid'),filterBox=$('filters');
 let activeFilter='all',query='';
