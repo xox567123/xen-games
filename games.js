@@ -9,17 +9,19 @@ let NB;function noise(d=.1,v=.1,f1=1000,f2=200,ty='lowpass'){if(!AC)return;if(!N
 function gLine(g,x1,y1,x2,y2){g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
 function rnd(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 // ===== PREMIUM (one-day passes) =====
-const PREMIUM_CODE='533897';
-const PREMIUM_IDS=['deadwave','stickman','xenos','wordle','chatbot'];
+// code -> how many days it gives
+const PREMIUM_CODES={'533897':1,'746467':7,'898095':30};
+const PREMIUM_IDS=['deadwave','stickman','xenos','wordle','chatbot','td','adventure'];
 function premiumUntil(){try{return +localStorage.getItem('xen_premium_until')||0}catch(e){return 0}}
 function isPremium(){return Date.now()<premiumUntil()}
-function redeemPremium(code){if(String(code).trim()!==PREMIUM_CODE)return false;const base=Math.max(Date.now(),premiumUntil());try{localStorage.setItem('xen_premium_until',String(base+24*3600*1000))}catch(e){}return true}
+function redeemPremium(code){const days=PREMIUM_CODES[String(code).trim()];if(!days)return null;const base=Math.max(Date.now(),premiumUntil());try{localStorage.setItem('xen_premium_until',String(base+days*24*3600*1000))}catch(e){}return days}
 // ===== SCORES (leaderboards) =====
 const SCORE_API='https://xen-games.onrender.com';
 function getNick(){try{return localStorage.getItem('xen_nick')||''}catch(e){return ''}}
 function setNick(n){try{localStorage.setItem('xen_nick',n)}catch(e){}}
 function submitScore(id,s){const nick=getNick();s=Math.floor(+s||0);if(!id||!nick||s<=0)return;
   fetch(SCORE_API+'/scores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:id,name:nick,score:s})}).catch(()=>{})}
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&typeof d.xenScore==='number'&&cur&&cur.iframe)submitScore(cur.id,d.xenScore)});
 const bestKey=id=>'xen_best_'+id,getBest=id=>+(localStorage.getItem(bestKey(id))||0),setBest=(id,v)=>localStorage.setItem(bestKey(id),v);
 
 const GAMES=[];function reg(o){GAMES.push(o)}
@@ -433,71 +435,15 @@ reg({id:'deadwave',name:'Dead Wave',genre:'3D Zombie FPS',emoji:'🧟',tag:'shoo
   for(const x of[250,470,690]){g.fillStyle='#3a7a3f';g.fillRect(x-22,250,44,90);g.fillStyle='#2c5e31';g.fillRect(x-30,280,18,50);g.fillRect(x+12,280,18,50);g.fillStyle='#ff2200';g.fillRect(x-10,268,8,6);g.fillRect(x+4,268,8,6)}
   g.fillStyle='#15171c';g.save();g.translate(640,470);g.rotate(-.2);g.fillRect(0,0,150,40);g.fillRect(120,-10,40,50);g.restore();g.fillStyle='#39e6c3';g.font='900 26px system-ui';g.textAlign='left';g.fillText('DEAD WAVE',40,70)}});
 
-/* ---- 16. TOWER DEFENSE: Iron Line ---- */
-reg({id:'td',name:'Iron Line',genre:'Tower Defense',emoji:'🛡️',tag:'strategy',bg:'#0a1018',
- desc:'Build turrets along the path and stop the creeps before they break through.',hint:'Click open ground to build a turret (50g). Turrets auto-fire. Don’t let 20 creeps through.',
- thumb(g){g.fillStyle='#0a1018';g.fillRect(0,0,900,560);const path=[[0,120],[700,120],[700,300],[200,300],[200,440],[900,440]];g.strokeStyle='#2a3350';g.lineWidth=46;g.lineJoin='round';g.beginPath();path.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0],p[1]));g.stroke();g.strokeStyle='#39e6c3';for(const t of[[520,120],[700,220],[360,300]]){g.fillStyle='#182a46';g.beginPath();g.arc(t[0],t[1]+70,24,0,TAU);g.fill();g.fillStyle='#39e6c3';g.fillRect(t[0]-6,t[1]+40,12,40)}g.fillStyle='#ff4d6d';for(const c of[[300,120],[700,250],[260,440]]){g.beginPath();g.arc(c[0],c[1],14,0,TAU);g.fill()}},
- make(api){const PATH=[[-30,120],[700,120],[700,300],[200,300],[200,440],[930,440]];
-  const TYPES=[
-   {name:'Turret',cost:50,range:120,rof:.55,dmg:8,col:'#39e6c3',splash:0,slow:0},
-   {name:'Cannon',cost:120,range:110,rof:1.3,dmg:26,col:'#ffb24d',splash:55,slow:0},
-   {name:'Frost',cost:80,range:130,rof:.9,dmg:4,col:'#7fd8ff',splash:0,slow:1},
-   {name:'Sniper',cost:160,range:260,rof:1.6,dmg:70,col:'#ff4d6d',splash:0,slow:0}];
-  let towers,creeps,bullets,gold,lives,wave,spawnN,spawnT,inter,parts,sel,vig;
-  function pathLen(){let L=0;for(let i=1;i<PATH.length;i++)L+=Math.hypot(PATH[i][0]-PATH[i-1][0],PATH[i][1]-PATH[i-1][1]);return L}
-  const TOTAL=pathLen();
-  function posAt(d){for(let i=1;i<PATH.length;i++){const sg=Math.hypot(PATH[i][0]-PATH[i-1][0],PATH[i][1]-PATH[i-1][1]);if(d<=sg){const t=d/sg;return[PATH[i-1][0]+(PATH[i][0]-PATH[i-1][0])*t,PATH[i-1][1]+(PATH[i][1]-PATH[i-1][1])*t]}d-=sg}return PATH[PATH.length-1]}
-  function onPath(x,y){for(let i=1;i<PATH.length;i++){const ax=PATH[i-1][0],ay=PATH[i-1][1],bx=PATH[i][0],by=PATH[i][1],dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy,t=clamp(((x-ax)*dx+(y-ay)*dy)/L2,0,1),px=ax+dx*t,py=ay+dy*t;if(Math.hypot(x-px,y-py)<34)return true}return false}
-  function startWave(){wave++;spawnN=6+wave*2;spawnT=0;inter=Math.max(.3,.9-wave*.03)}
-  function reset(){towers=[];creeps=[];bullets=[];parts=[];gold=150;lives=20;wave=0;sel=0;vig=0;startWave();api.setScore(0)}
-  this.start=reset;
-  this.key=(c,d)=>{if(!d)return;const n=['Digit1','Digit2','Digit3','Digit4'].indexOf(c);if(n>=0)sel=n};
-  this.pointer=(x,y,type)=>{
-    if(type!=='down'||!running)return;
-    if(y>=H-60){for(let i=0;i<4;i++){const bx=40+i*170;if(x>bx&&x<bx+150){sel=i;beep(500,.04,'sine',.03)}}return}
-    if(y<40)return;
-    const T=TYPES[sel];if(gold<T.cost||onPath(x,y))return;if(towers.some(t=>Math.hypot(t.x-x,t.y-y)<42))return;
-    towers.push({x,y,type:sel,cd:0,ang:0});gold-=T.cost;beep(500,.08,'sine',.05,900)};
-  function makeCreep(boss,kind){const base=14+wave*8,hp=boss?base*5:kind==='tank'?base*1.8:base;
-    return{d:0,hp,mhp:hp,sp:(kind==='fast'?84:46)+wave*2,boss,kind,armor:kind==='tank'?.3:0,slow:0,x:0,y:0}}
-  this.update=dt=>{
-   if(spawnN>0){spawnT-=dt;if(spawnT<=0){spawnT=inter;spawnN--;const boss=spawnN===0&&wave%5===0;let kind='normal';const r=Math.random();if(wave>=2&&r<.25)kind='fast';else if(wave>=3&&r<.45)kind='tank';creeps.push(makeCreep(boss,kind))}}
-   for(const c of creeps){if(c.dead)continue;c.slow=Math.max(0,c.slow-dt);c.d+=(c.slow>0?c.sp*.5:c.sp)*dt;const p=posAt(c.d);c.x=p[0];c.y=p[1];
-     if(c.d>=TOTAL){c.dead=true;lives-=c.boss?5:c.kind==='tank'?2:1;vig=.4;beep(140,.2,'sawtooth',.06,60);if(lives<=0){api.over('OVERRUN','Wave '+wave,'Score '+api.getScore());return}}}
-   for(const t of towers){const T=TYPES[t.type];t.cd-=dt;let best=null,bd=T.range;for(const c of creeps)if(!c.dead){const dd=Math.hypot(c.x-t.x,c.y-t.y);if(dd<bd){bd=dd;best=c}}
-    if(best){t.ang=Math.atan2(best.y-t.y,best.x-t.x);if(t.cd<=0){t.cd=T.rof;bullets.push({x:t.x,y:t.y-30,tx:best,dmg:T.dmg,splash:T.splash,slow:T.slow,col:T.col});beep(760,.04,'square',.03,1100)}}}
-   for(const b of bullets){if(b.tx.dead){b.dead=true;continue}const dx=b.tx.x-b.x,dy=b.tx.y-b.y,d=Math.hypot(dx,dy)||1;b.x+=dx/d*620*dt;b.y+=dy/d*620*dt;
-    if(d<16){b.dead=true;const hitAt=[b.tx];if(b.splash)for(const c of creeps)if(!c.dead&&c!==b.tx&&Math.hypot(c.x-b.tx.x,c.y-b.tx.y)<b.splash)hitAt.push(c);
-     for(const c of hitAt){c.hp-=b.dmg*(1-c.armor);if(b.slow)c.slow=1.5}
-     for(let i=0;i<3;i++)parts.push({x:b.x,y:b.y,vx:rr(-60,60),vy:rr(-60,60),l:.3,col:b.col});
-     for(const c of hitAt)if(c.hp<=0&&!c.dead){c.dead=true;const reward=c.boss?40:c.kind==='tank'?12:c.kind==='fast'?8:6;gold+=reward;api.add(10+reward);beep(300,.08,'square',.04,120)}}}
-   bullets=bullets.filter(b=>!b.dead);creeps=creeps.filter(c=>!c.dead);
-   for(const p of parts)p.l-=dt,p.x+=p.vx*dt,p.y+=p.vy*dt;parts=parts.filter(p=>p.l>0);
-   vig=Math.max(0,vig-dt);
-   if(!creeps.length&&spawnN<=0){gold+=20+wave*5;api.add(50);startWave()}};
-  this.render=g=>{
-   g.strokeStyle='#1b2338';g.lineWidth=46;g.lineJoin='round';g.lineCap='round';g.beginPath();PATH.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0],p[1]));g.stroke();
-   g.strokeStyle='#2a3350';g.lineWidth=40;g.stroke();
-   for(const t of towers){const T=TYPES[t.type];g.fillStyle='#223a5e';g.beginPath();g.arc(t.x,t.y,16,0,TAU);g.fill();g.save();g.translate(t.x,t.y);g.rotate(t.ang);g.fillStyle=T.col;g.fillRect(0,-5,26,10);g.restore()}
-   for(const c of creeps){g.fillStyle=c.boss?'#ff2d55':c.kind==='tank'?'#9a6bff':c.kind==='fast'?'#ffe14d':'#ff7a4d';const r=c.boss?18:c.kind==='tank'?13:11;
-    g.beginPath();g.arc(c.x,c.y,r,0,TAU);g.fill();
-    if(c.slow>0){g.strokeStyle='#7fd8ff';g.lineWidth=2;g.beginPath();g.arc(c.x,c.y,r+3,0,TAU);g.stroke()}
-    g.fillStyle='#200';g.fillRect(c.x-r,c.y-r-7,r*2,4);g.fillStyle='#4de';g.fillRect(c.x-r,c.y-r-7,r*2*clamp(c.hp/c.mhp,0,1),4)}
-   g.fillStyle='#ffe9a0';for(const b of bullets){g.beginPath();g.arc(b.x,b.y,3,0,TAU);g.fill()}
-   for(const p of parts){g.globalAlpha=clamp(p.l/.3);g.fillStyle=p.col||'#ff9a5a';g.fillRect(p.x-2,p.y-2,4,4)}g.globalAlpha=1;
-   if(vig>0){g.fillStyle='rgba(255,40,60,'+vig+')';g.fillRect(0,0,W,H)}
-   // palette
-   g.fillStyle='#0a0f1c';g.fillRect(0,H-64,W,64);
-   TYPES.forEach((tt,i)=>{const bx=40+i*170;g.fillStyle=i===sel?'#1d3a5a':'#141d30';rnd(bx,H-56,150,46,10);g.fill();
-    if(i===sel){g.strokeStyle=tt.col;g.lineWidth=2;g.stroke()}
-    g.fillStyle=tt.col;g.font='800 14px system-ui';g.textAlign='center';g.fillText(tt.name,bx+75,H-38);
-    g.fillStyle='#ffd23a';g.font='600 13px system-ui';g.fillText(tt.cost+'g   ['+(i+1)+']',bx+75,H-20)});
-   // top bar
-   g.fillStyle='#0a0f1c';g.fillRect(0,0,W,36);g.textAlign='left';g.font='800 16px system-ui';
-   g.fillStyle='#ffd23a';g.fillText('💰 '+gold,16,25);g.fillStyle='#ff6b7d';g.fillText('♥ '+lives,120,25);
-   g.fillStyle='#9fe6c0';g.fillText('Wave '+wave+(wave%5===0?' · BOSS wave':' · next boss at '+(Math.ceil(wave/5)*5)),210,25);
-   g.fillStyle='#8da0c0';g.font='600 13px system-ui';g.textAlign='right';g.fillText('Click ground to build. Pick a tower below.',W-16,25);g.textAlign='left'};
- }});
+/* ---- 16. PREMIUM: Zombie Defense (tower defense with co-op, loaded in its own page) ---- */
+reg({id:'td',name:'Zombie Defense',genre:'Tower Defense',emoji:'🧟',tag:'strategy',bg:'#07110d',iframe:'td.html',badge:'PRO',
+ desc:'24 towers, 15 maps, bosses, evolutions and a 2-player co-op mode. Build your defense and hold the line.',
+ thumb(g){g.fillStyle='#07110d';g.fillRect(0,0,900,560);g.fillStyle='#58a63b';g.fillRect(0,0,900,560);const path=[[0,320],[135,320],[210,190],[370,180],[455,315],[570,430],[900,430]];g.strokeStyle='#c49b63';g.lineWidth=52;g.lineJoin='round';g.beginPath();path.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0],p[1]));g.stroke();g.fillStyle='#2d8a46';for(const t of[[300,420],[520,220],[700,350]]){g.beginPath();g.arc(t[0],t[1],30,0,TAU);g.fill()}g.fillStyle='#b6ff56';g.font='900 28px system-ui';g.textAlign='left';g.fillText('ZOMBIE DEFENSE',40,60)}});
+
+/* ---- 16b. PREMIUM: Adventure Quest (jobs, dungeons, prestige, loaded in its own page) ---- */
+reg({id:'adventure',name:'Adventure Quest',genre:'Idle RPG',emoji:'⚔️',tag:'strategy',bg:'#121a2e',iframe:'adventure.html',badge:'PRO',
+ desc:'Pick a job, earn money, raid dungeons, beat bosses and prestige for permanent bonuses.',
+ thumb(g){g.fillStyle='#121a2e';g.fillRect(0,0,900,560);g.fillStyle='#39e6c3';g.font='900 44px system-ui';g.textAlign='center';g.fillText('⚔️  ADVENTURE QUEST',450,250);g.fillStyle='#8da0c0';g.font='600 22px system-ui';g.fillText('jobs · dungeons · bosses · prestige',450,300)}});
 
 /* ---- 17. RACING: Night Circuit ---- */
 reg({id:'racing',name:'Night Circuit',genre:'Racing',emoji:'🏎️',tag:'racing',bg:'#0a0e16',
@@ -2824,7 +2770,7 @@ if(!getNick())askNick(true);
 const premOv=$('premOv'),premIn=$('premIn'),premMsg=$('premMsg');
 function updatePremBtn(){const u=premiumUntil();$('premBtn').textContent=isPremium()?'⭐ Premium until '+new Date(u).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):'⭐ Redeem premium'}
 function openRedeem(gameName){premOv.style.display='flex';premMsg.textContent=gameName?gameName+' is a premium game. Redeem a code to play it.':'';premIn.value='';setTimeout(()=>premIn.focus(),50);updatePremBtn()}
-function doRedeem(){if(redeemPremium(premIn.value)){premMsg.textContent='Premium unlocked for 24 hours!';updatePremBtn();renderCards();setTimeout(()=>premOv.style.display='none',900)}else premMsg.textContent='That code isn’t right.'}
+function doRedeem(){const days=redeemPremium(premIn.value);if(days){premMsg.textContent='Premium unlocked for '+(days===1?'1 day':days+' days')+'!';updatePremBtn();renderCards();setTimeout(()=>premOv.style.display='none',900)}else premMsg.textContent='That code isn’t right.'}
 $('premBtn').onclick=()=>openRedeem('');
 $('premGo').onclick=doRedeem;
 premIn.addEventListener('keydown',e=>{if(e.key==='Enter')doRedeem()});
