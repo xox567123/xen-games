@@ -1,16 +1,53 @@
-// XEN GAMES matchmaking server (PeerJS signaling) for Render.
-// Players use this server only to find each other by room code. Game data goes player to player.
+// XEN GAMES server for Render.
+// 1) PeerJS matching for co-op Dead Wave (/peerjs).
+// 2) Leaderboards for the arcade (/scores).
 const express = require('express');
 const { ExpressPeerServer } = require('peer');
+const { createStore } = require('./scores');
 
 const app = express();
-app.get('/', (req, res) => res.send('XEN GAMES peer server is running.'));
+app.use(express.json({ limit: '1kb' }));
+
+// Let the arcade page (GitHub Pages) talk to this server
+app.use((req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// Simple rate limit: 60 score submissions per minute per visitor
+const hits = new Map();
+function limited(req) {
+  const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const h = (hits.get(ip) || []).filter(t => now - t < 60000);
+  h.push(now);
+  hits.set(ip, h);
+  return h.length > 60;
+}
+
+const store = createStore(process.env.SCORES_FILE || 'scores.json');
+
+app.get('/', (req, res) => res.send('XEN GAMES server is running.'));
+
+app.get('/scores/:game', (req, res) => {
+  const n = Math.min(50, Math.max(1, parseInt(req.query.n, 10) || 10));
+  res.json(store.top(req.params.game, n));
+});
+
+app.post('/scores', (req, res) => {
+  if (limited(req)) return res.status(429).json({ ok: false, error: 'slow down' });
+  const b = req.body || {};
+  const r = store.submit(b.game, b.name, b.score);
+  res.status(r.ok ? 200 : 400).json(r);
+});
 
 const port = process.env.PORT || 9000;
 const server = app.listen(port, () => console.log('Listening on port ' + port));
 
 const peerServer = ExpressPeerServer(server, { path: '/', allow_discovery: false });
 app.use('/peerjs', peerServer);
-
 peerServer.on('connection', client => console.log('Connected: ' + client.getId()));
 peerServer.on('disconnect', client => console.log('Left: ' + client.getId()));
