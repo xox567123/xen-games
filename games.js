@@ -8,13 +8,21 @@ function beep(f,d=.1,ty='square',v=.05,f2){if(!AC)return;const t=AC.currentTime,
 let NB;function noise(d=.1,v=.1,f1=1000,f2=200,ty='lowpass'){if(!AC)return;if(!NB){NB=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const a=NB.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=R()*2-1}const t=AC.currentTime,s=AC.createBufferSource(),fl=AC.createBiquadFilter(),gn=AC.createGain();s.buffer=NB;fl.type=ty;fl.frequency.setValueAtTime(f1,t);fl.frequency.exponentialRampToValueAtTime(f2,t+d);gn.gain.setValueAtTime(v,t);gn.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(fl).connect(gn).connect(AC.destination);s.start(t,R()*.3);s.stop(t+d)}
 function gLine(g,x1,y1,x2,y2){g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
 function rnd(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
-// ===== PREMIUM (one-day passes) =====
-// code -> how many days it gives
-const PREMIUM_CODES={'533897':1,'746467':7,'898095':30};
+// ===== PREMIUM (codes are checked on the server) =====
 const PREMIUM_IDS=['deadwave','stickman','xenos','wordle','chatbot','td','adventure'];
 function premiumUntil(){try{return +localStorage.getItem('xen_premium_until')||0}catch(e){return 0}}
 function isPremium(){return Date.now()<premiumUntil()}
-function redeemPremium(code){const days=PREMIUM_CODES[String(code).trim()];if(!days)return null;const base=Math.max(Date.now(),premiumUntil());try{localStorage.setItem('xen_premium_until',String(base+days*24*3600*1000))}catch(e){}return days}
+function durLabel(d){return {1:'1 day',7:'1 week',30:'1 month',180:'6 months',365:'1 year'}[d]||d+' days'}
+function addPremiumDays(days){const base=Math.max(Date.now(),premiumUntil());try{localStorage.setItem('xen_premium_until',String(base+days*24*3600*1000))}catch(e){}}
+// Codes are checked on the server, where each one works only once. SCORE_API is the same Render server as the leaderboards.
+async function redeemPremium(code){
+  try{
+    const r=await fetch(SCORE_API+'/premium/redeem',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok)return{ok:false,error:j.error||'That code isn’t right.'};
+    addPremiumDays(j.days);return{ok:true,days:j.days};
+  }catch(e){return{ok:false,error:'Couldn’t reach the server. Try again in a moment.'}}
+}
 // ===== SCORES (leaderboards) =====
 const SCORE_API='https://xen-games.onrender.com';
 function getNick(){try{return localStorage.getItem('xen_nick')||''}catch(e){return ''}}
@@ -2744,7 +2752,7 @@ renderCards();
 const NICK_RE=/^[A-Za-z0-9 _.\-!]{1,16}$/;
 const nickOv=$('nickOv'),nickIn=$('nickIn'),nickErr=$('nickErr');
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function updateNickBtn(){$('nickBtn').textContent='👤 '+(getNick()||'Set nickname')}
+function updateNickBtn(){$('nickBtn').textContent='👤 '+(getNick()||'Set nickname');if(typeof updateAdminBtn==='function')updateAdminBtn()}
 function askNick(first){nickOv.style.display='flex';nickIn.value=getNick();nickErr.textContent='';$('nickCancel').style.display=(!first&&getNick())?'':'none';setTimeout(()=>nickIn.focus(),50)}
 function confirmNick(){const v=nickIn.value.trim();if(!NICK_RE.test(v)){nickErr.textContent='Use 1–16 letters, numbers, spaces, or _ . - !';return}
   setNick(v);nickOv.style.display='none';updateNickBtn()}
@@ -2787,7 +2795,7 @@ if(!getNick())askNick(true);
 const premOv=$('premOv'),premIn=$('premIn'),premMsg=$('premMsg');
 function updatePremBtn(){const u=premiumUntil();$('premBtn').textContent=isPremium()?'⭐ Premium until '+new Date(u).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):'⭐ Redeem premium'}
 function openRedeem(gameName){premOv.style.display='flex';premMsg.textContent=gameName?gameName+' is a premium game. Redeem a code to play it.':'';premIn.value='';setTimeout(()=>premIn.focus(),50);updatePremBtn()}
-function doRedeem(){const days=redeemPremium(premIn.value);if(days){premMsg.textContent='Premium unlocked for '+(days===1?'1 day':days+' days')+'!';updatePremBtn();renderCards();setTimeout(()=>premOv.style.display='none',900)}else premMsg.textContent='That code isn’t right.'}
+async function doRedeem(){premMsg.textContent='Checking code…';const r=await redeemPremium(premIn.value);if(r.ok){premMsg.textContent='Premium unlocked for '+durLabel(r.days)+'!';updatePremBtn();renderCards();setTimeout(()=>premOv.style.display='none',900)}else premMsg.textContent=r.error}
 $('premBtn').onclick=()=>openRedeem('');
 $('premGo').onclick=doRedeem;
 premIn.addEventListener('keydown',e=>{if(e.key==='Enter')doRedeem()});
@@ -2806,3 +2814,39 @@ const _openRedeemBase=openRedeem;
 openRedeem=function(gameName){_openRedeemBase(gameName);renderCancel()};
 updatePremBtn();
 
+/* ===== ADMIN: PREMIUM CODES (only shown to the admin nickname) ===== */
+let admKey=null;
+function updateAdminBtn(){const b=$('admPremBtn');if(b)b.style.display=getNick()===ADMIN_NICK?'inline-block':'none'}
+// The admin key is asked for once per page visit. It is never saved in this file or in the browser.
+async function admCall(method,path,body){
+  if(!admKey){admKey=prompt('Admin key (kept only until you reload this page):');if(!admKey)throw new Error('Cancelled.')}
+  const headers={'x-admin-key':admKey};if(body)headers['Content-Type']='application/json';
+  const r=await fetch(SCORE_API+path,{method,headers,body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401){admKey=null;throw new Error('Wrong admin key.')}
+  if(!r.ok)throw new Error(j.error||'Server error '+r.status);
+  return j;
+}
+const admOv=$('admPremOv'),admList=$('admList'),admErr=$('admErr'),admNew=$('admNew');
+function openAdmin(){admOv.style.display='flex';admErr.textContent='';admNew.textContent='';admRefresh()}
+async function admRefresh(){
+  admList.innerHTML='<p class="muted">Loading…</p>';
+  try{const rows=await admCall('GET','/admin/premium/codes');
+    if(!rows.length){admList.innerHTML='<p class="muted">No codes yet.</p>';return}
+    admList.innerHTML='<table class="lbt"><tr><th>Code</th><th>Length</th><th>Status</th><th></th></tr>'+rows.map(x=>'<tr><td style="font-family:ui-monospace,monospace">'+esc(x.code)+'</td><td>'+esc(x.label)+'</td><td>'+(x.used?'Used '+new Date(x.usedAt).toLocaleDateString():'Unused')+'</td><td>'+(x.used?'':'<button class="admDel" data-code="'+esc(x.code)+'" style="padding:4px 8px">Delete</button>')+'</td></tr>').join('')+'</table>';
+    admList.querySelectorAll('.admDel').forEach(b=>b.onclick=()=>admDelete(b.dataset.code));
+  }catch(e){admList.innerHTML='';admErr.textContent=e.message}
+}
+async function admCreate(days){
+  admErr.textContent='';admNew.textContent='Making code…';
+  try{const j=await admCall('POST','/admin/premium/codes',{days});admNew.textContent=j.code;admErr.textContent=j.label+' code. It works once.';admRefresh()}
+  catch(e){admNew.textContent='';admErr.textContent=e.message}
+}
+async function admDelete(code){
+  if(!confirm('Delete unused code '+code+'?'))return;
+  try{await admCall('DELETE','/admin/premium/codes/'+encodeURIComponent(code));admRefresh()}catch(e){admErr.textContent=e.message}
+}
+$('admPremBtn').onclick=openAdmin;
+$('admPremClose').onclick=()=>admOv.style.display='none';
+document.querySelectorAll('#admPremOv [data-days]').forEach(b=>b.onclick=()=>admCreate(+b.dataset.days));
+updateAdminBtn();
