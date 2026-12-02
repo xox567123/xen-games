@@ -4,6 +4,7 @@
 const express = require('express');
 const { ExpressPeerServer } = require('peer');
 const { createStore } = require('./scores');
+const { createPremiumStore } = require('./premium');
 
 const app = express();
 app.use(express.json({ limit: '1kb' }));
@@ -54,6 +55,28 @@ app.delete('/admin/scores/:game/:name', (req, res) => {
 app.delete('/admin/scores/:game', (req, res) => {
   if (!isAdmin(req)) return res.status(401).json({ ok: false, error: 'not allowed' });
   res.json(store.clear(req.params.game));
+});
+
+// Premium codes: a visitor redeems a one-use code; the admin creates and manages codes.
+const premium = createPremiumStore(process.env.PREMIUM_FILE || 'premium.json');
+app.post('/premium/redeem', (req, res) => {
+  if (limited(req)) return res.status(429).json({ ok: false, error: 'slow down' });
+  const r = premium.redeem((req.body || {}).code);
+  res.status(r.ok ? 200 : 400).json(r);
+});
+app.get('/admin/premium/codes', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ ok: false, error: 'not allowed' });
+  res.json(premium.list());
+});
+app.post('/admin/premium/codes', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ ok: false, error: 'not allowed' });
+  const r = premium.create((req.body || {}).days);
+  res.status(r.ok ? 200 : 400).json(r);
+});
+app.delete('/admin/premium/codes/:code', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ ok: false, error: 'not allowed' });
+  const r = premium.remove(req.params.code);
+  res.status(r.ok ? 200 : 400).json(r);
 });
 
 const port = process.env.PORT || 9000;
