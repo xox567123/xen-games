@@ -663,25 +663,25 @@ reg({id:'chatbot',name:'XenBot',genre:'Chatbot',emoji:'💬',tag:'app',dom:true,
   const msgs=dom.querySelector('#xbMsgs'),input=dom.querySelector('#xbIn'),send=dom.querySelector('#xbSend');
   function add(txt,who){const b=document.createElement('div');const me=who==='me';
    b.style.cssText=`max-width:75%;padding:10px 14px;border-radius:14px;line-height:1.45;white-space:pre-wrap;align-self:${me?'flex-end':'flex-start'};background:${me?'#2bb89a':'#1d2b48'};color:${me?'#042019':'#dfe8f5'}`;
-   b.textContent=txt;msgs.appendChild(b);msgs.scrollTop=msgs.scrollHdeight=msgs.scrollHeight;beep(me?520:760,.05,'sine',.03,me?700:1000)}
+   b.textContent=txt;msgs.appendChild(b);msgs.scrollTop=msgs.scrollHeight;beep(me?520:760,.05,'sine',.03,me?700:1000)}
   const pick=a=>a[Math.floor(R()*a.length)];
   const jokes=['Why did the zombie skip school? He felt rotten!','I told my computer I needed a break — now it won’t stop sending me KitKats.','Why was the JavaScript developer sad? Because he didn’t Node how to Express himself.','What do you call a dinosaur that codes? A Megabyte-saurus!','Why did the gamer bring a ladder? To reach the next level!'];
   const facts=['XEN GAMES has 25 games packed into a few tiny files.','Dead Wave is a full 3D zombie shooter running right in your browser.','The whole arcade saves your high scores on your own device.','You can build turrets in Iron Line and race laps in Night Circuit.','Light Cycles and Duel are both two-player on one keyboard!'];
-  function calc(t){const m=t.replace(/[^0-9+\-*/.() ]/g,'').trim();if(!m||!/[0-9]/.test(m)||!/[+\-*/]/.test(m))return null;try{if(/^[0-9+\-*/.() ]+$/.test(m)){const v=Function('"use strict";return('+m+')')();if(typeof v==='number'&&isFinite(v))return m+' = '+(Math.round(v*1e6)/1e6)}}catch(e){}return null}
+  function calc(t){let m=t.replace(/×/g,'*').replace(/÷/g,'/').replace(/\bdivided by\b|\bdivide\b|\bover\b/g,'/').replace(/\bmultiplied by\b|\btimes\b|\btime\b|\bx\b/g,'*').replace(/\bplus\b|\badd\b|\band\b/g,'+').replace(/\bminus\b|\bsubtract\b|\bless\b/g,'-');m=m.replace(/[^0-9+\-*/.() ]/g,'').trim();if(!m||!/[0-9]/.test(m)||!/[+\-*/]/.test(m))return null;try{if(/^[0-9+\-*/.() ]+$/.test(m)){const v=Function('"use strict";return('+m+')')();if(typeof v==='number'&&isFinite(v))return m+' = '+(Math.round(v*1e6)/1e6)}}catch(e){}return null}
   function reply(raw){const t=raw.toLowerCase().trim();const c=calc(t);if(c)return c;
    if(/\b(hi|hey|hello|yo|sup|hiya)\b/.test(t))return pick(['Hey'+(name?' '+name:'')+'! 👋 What’s up?','Hello there! How can I help?','Hi! Wanna hear a joke, or ask me something?']);
    if(/how are you|how r u|how are u/.test(t))return pick(['Running at a smooth 60 frames per second, thanks! You?','Feeling byte-sized and brilliant. How about you?']);
-   if(/my name is|i am |i'm |im /.test(t)){const m=raw.match(/(?:my name is|i am|i'm|im)\s+([a-z]+)/i);if(m){name=m[1].replace(/^./,x=>x.toUpperCase());localStorage.setItem('xen_bot_name',name);return'Nice to meet you, '+name+'! I’ll remember that. 😊'}}
+   if(/\b(my name is|i am|i'm|im)\s+[a-z]/.test(t)){const m=raw.match(/\b(?:my name is|i am|i'm|im)\s+([a-z]+)/i);if(m){name=m[1].replace(/^./,x=>x.toUpperCase());localStorage.setItem('xen_bot_name',name);return'Nice to meet you, '+name+'! I’ll remember that. 😊'}}
    if(/what.*my name|who am i/.test(t))return name?'You’re '+name+'! 🙂':'You haven’t told me yet — say "my name is ..."';
    if(/joke|funny|laugh/.test(t))return pick(jokes);
-   if(/\b(xen|game|arcade|play)\b/.test(t))return pick(facts);
    if(/dead wave|zombie/.test(t))return'Dead Wave is our 3D zombie shooter — real guns, a sword, AND a knife. Try aiming with right-click!';
-   if(/time|clock/.test(t))return'It’s '+new Date().toLocaleTimeString()+' right now.';
-   if(/date|day|today/.test(t))return'Today is '+new Date().toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'})+'.';
-   if(/thank/.test(t))return pick(['Anytime! 💚','You’re welcome!','No problem at all.']);
-   if(/bye|see ya|goodbye|cya/.test(t))return pick(['See you later! 👋','Bye! Go score some high scores.']);
+   if(/\b(xen|game|games|arcade|play)\b/.test(t))return pick(facts);
+   if(/\b(time|clock)\b/.test(t))return'It’s '+new Date().toLocaleTimeString()+' right now.';
+   if(/\b(date|day|today)\b/.test(t))return'Today is '+new Date().toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'})+'.';
+   if(/\bthank/.test(t))return pick(['Anytime! 💚','You’re welcome!','No problem at all.']);
+   if(/\b(bye|see ya|goodbye|cya)\b/.test(t))return pick(['See you later! 👋','Bye! Go score some high scores.']);
    if(/your name|who are you|what are you/.test(t))return'I’m XenBot, the little helper that lives inside XEN GAMES. 🤖';
-   if(/love|cool|awesome|great|nice/.test(t))return pick(['Aww, you’re pretty great yourself! 💚','That means a lot — thanks!']);
+   if(/\b(love|cool|awesome|great|nice)\b/.test(t))return pick(['Aww, you’re pretty great yourself! 💚','That means a lot — thanks!']);
    if(/help|what can you/.test(t))return'Try: a math problem (like 12*8), "tell me a joke", "my name is ___", "what time is it", or just chat!';
    if(/\?$/.test(raw))return pick(['Good question! I’m just a simple bot, but I’d guess… yes? 😄','Hmm, I’m not totally sure, but I like where your head’s at.']);
    return pick(['Interesting! Tell me more.','Ha, nice. Ask me for a joke or try some math!','I’m a simple offline bot, but I’m listening. 🙂','Got it. Want to hear a fun fact about XEN GAMES?'])}
@@ -2760,8 +2760,25 @@ async function openLeaderboard(game){
     const rows=await r.json();
     if(!rows.length){lbBody.innerHTML='<p class="muted">No scores yet. Be the first!</p>';return}
     const me=getNick();
-    lbBody.innerHTML='<table class="lbt"><tr><th>#</th><th>Player</th><th>Score</th></tr>'+rows.map((x,i)=>'<tr class="'+(x.name===me?'me':'')+'"><td>'+(i+1)+'</td><td>'+esc(x.name)+'</td><td>'+x.score+'</td></tr>').join('')+'</table>';
+    const isAdmin=me===ADMIN_NICK;
+    lbBody.innerHTML='<table class="lbt"><tr><th>#</th><th>Player</th><th>Score</th>'+(isAdmin?'<th></th>':'')+'</tr>'+rows.map((x,i)=>'<tr class="'+(x.name===me?'me':'')+'"><td>'+(i+1)+'</td><td>'+esc(x.name)+'</td><td>'+x.score+'</td>'+(isAdmin?'<td><button class="lbDel" data-name="'+esc(x.name)+'" style="padding:4px 8px">Remove</button></td>':'')+'</tr>').join('')+'</table>'+(isAdmin?'<div style="margin-top:12px"><button id="lbClear" style="background:#ff4d6d;color:#fff">Clear whole board</button></div>':'');
+    if(isAdmin){
+      lbBody.querySelectorAll('.lbDel').forEach(b=>b.onclick=()=>adminDelete(game,b.dataset.name));
+      $('lbClear').onclick=()=>adminDelete(game,null);
+    }
   }catch(e){lbBody.innerHTML='<p class="muted">Couldn’t reach the leaderboard server. It may be waking up. Try again in a minute.</p>'}
+}
+/* Admin tools: only shown to the admin nickname. The key is asked for each time and never stored in this file. */
+const ADMIN_NICK='admin18843130';
+async function adminDelete(game,name){
+  const key=prompt(name?'Admin key to remove "'+name+'":':'Admin key to clear the whole '+game.name+' board:');
+  if(!key)return;
+  if(!name&&!confirm('Clear every score on '+game.name+'? This cannot be undone.'))return;
+  const url=SCORE_API+'/admin/scores/'+encodeURIComponent(game.id)+(name?'/'+encodeURIComponent(name):'');
+  try{const r=await fetch(url,{method:'DELETE',headers:{'x-admin-key':key}});
+    if(!r.ok)throw new Error(r.status);
+    openLeaderboard(game);
+  }catch(e){alert('Could not remove. Check the admin key, and that the server has been updated.')}
 }
 updateNickBtn();
 if(!getNick())askNick(true);
