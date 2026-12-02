@@ -4,6 +4,12 @@ const fs = require('fs');
 const GAME_RE = /^[a-z0-9-]{1,40}$/;
 const NAME_RE = /^[A-Za-z0-9 _.\-!]{1,16}$/;
 const KEEP_PER_GAME = 100;
+// Names are checked with letters only (lowercased, no spaces or symbols), so tricks like "F.U.C.K" are caught too
+const BAD_WORDS = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'faggot', 'fagg', 'retard', 'asshole', 'dick'];
+function isBadName(name) {
+  const flat = name.toLowerCase().replace(/[^a-z]/g, '');
+  return BAD_WORDS.some(w => flat.includes(w));
+}
 
 function createStore(file) {
   let data = {};
@@ -22,6 +28,7 @@ function createStore(file) {
       if (typeof name !== 'string') return { ok: false, error: 'bad name' };
       name = name.trim();
       if (!NAME_RE.test(name)) return { ok: false, error: 'bad name' };
+      if (isBadName(name)) return { ok: false, error: 'name not allowed' };
       const s = Math.floor(Number(score));
       if (!Number.isFinite(s) || s < 0 || s > 1e9) return { ok: false, error: 'bad score' };
       const list = data[game] || (data[game] = []);
@@ -33,6 +40,20 @@ function createStore(file) {
       save();
       const best = list.find(r => r.name.toLowerCase() === name.toLowerCase());
       return { ok: true, best: best ? best.score : s };
+    },
+    remove(game, name) {
+      const list = data[game];
+      if (!list) return { ok: true, removed: 0 };
+      const before = list.length;
+      data[game] = list.filter(r => r.name.toLowerCase() !== String(name).toLowerCase());
+      save();
+      return { ok: true, removed: before - data[game].length };
+    },
+    clear(game) {
+      const had = (data[game] || []).length;
+      delete data[game];
+      save();
+      return { ok: true, removed: had };
     },
     top(game, n) {
       if (typeof game !== 'string' || !GAME_RE.test(game)) return [];
