@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adventure Quest</title>
+<style>
+:root{--bg:#070a12;--card:#121a2e;--line:#ffffff18;--text:#e8ecf5;--muted:#8da0c0;--accent:#39e6c3;--accent2:#7b5cff;--hot:#ff4d6d;--gold:#ffd166}
+body.t-ember{--accent:#ff9a3c;--accent2:#ff3c00}
+body.t-frost{--accent:#7fd8ff;--accent2:#0072ff}
+body.t-gold{--accent:#ffd700;--accent2:#b8860b}
+body.t-shadow{--accent:#c9c9c9;--accent2:#434343}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(1000px 600px at 70% -10%,#17213e 0%,var(--bg) 60%);color:var(--text);font:15px/1.45 system-ui,Segoe UI,sans-serif;padding-bottom:30px}
+header{position:sticky;top:0;z-index:5;background:#070a12e6;backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:0;font:900 20px system-ui;letter-spacing:.08em;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{margin:0 0 8px;font:800 13px system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.spacer{flex:1}
+.wrap{max-width:1040px;margin:0 auto;padding:16px;display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #ffffff0d}
+.row span{color:var(--muted)}
+.row b{text-align:right}
+.bar,.hpbar{height:12px;border-radius:99px;background:#05070c;border:1px solid var(--line);overflow:hidden;margin:8px 0}
+.bar i,.hpbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .12s linear}
+.hpbar i{background:linear-gradient(90deg,#2dc65a,#a8ff57)}
+.enemyBar i{background:linear-gradient(90deg,#ff4d6d,#ffb24d)!important}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+button{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#071018;border:0;border-radius:10px;padding:9px 14px;font:800 14px system-ui;cursor:pointer;margin:3px}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.ghost{background:#182238;color:var(--text);border:1px solid var(--line)}
+button.danger{background:var(--hot);color:#fff}
+.tabs button{margin:0;background:#182238;color:var(--muted);border:1px solid var(--line)}
+.tabs button.on{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#071018;border:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.grid2 button{margin:0;width:100%}
+.log{height:300px;overflow-y:auto;font-size:14px;padding-right:4px}
+.log p{margin:4px 0;color:var(--muted)}
+.log p.good{color:#8cf5a5}.log p.bad{color:#ff8a9e}.log p.warn{color:var(--gold)}.log p.gold{color:var(--gold)}
+.enemy{font:900 22px system-ui;margin:4px 0}
+.hint{color:var(--muted);font-size:13px;margin:6px 0}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#ffffff14;font-size:12px;color:var(--muted);vertical-align:middle}
+input[type=number]{width:140px;padding:9px;border-radius:10px;border:1px solid var(--line);background:#05070c;color:var(--text);font:700 15px system-ui;margin-right:6px}
+.big{font:900 30px system-ui;margin:6px 0}
+</style></head>
+<body>
+<script>
+/* XEN GAMES premium gate: this game only runs after a premium code is redeemed in the arcade */
+(function(){var u=0;try{u=+localStorage.getItem('xen_premium_until')||0}catch(e){}
+if(Date.now()<u)return;
+document.body.innerHTML='<div style="font-family:system-ui;color:#e8ecf5;background:#070a12;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px"><h1>Adventure Quest</h1><p>Adventure Quest is a premium game.</p><p><a href="index.html" style="color:#39e6c3">Redeem a premium code at the XEN GAMES arcade</a>, then come back and refresh.</p></div>';
+window.stop();})();
+</script>
+<header>
+<h1>ADVENTURE QUEST</h1>
+<span class="spacer"></span>
+<button class="ghost" data-act="newGame">New game</button>
+</header>
+
+<div class="wrap">
+  <aside class="card" id="side"></aside>
+  <main class="card">
+    <div class="tabs">
+      <button data-act="tab" data-arg="work">Work</button>
+      <button data-act="tab" data-arg="dungeon">Dungeon</button>
+      <button data-act="tab" data-arg="shop">Shop</button>
+      <button data-act="tab" data-arg="town">Town</button>
+      <button data-act="tab" data-arg="quests">Quests</button>
+      <button data-act="tab" data-arg="dice">Dice</button>
+      <button data-act="tab" data-arg="character">Character</button>
+    </div>
+    <div id="panel"></div>
+  </main>
+</div>
+
+<script>
+const SAVE_KEY='xenAdventureV2';
+const MAX_POTIONS=3;
+const CLASSES={Sword:{bonus:5,crit:.10},Axe:{bonus:8,crit:.05},Spear:{bonus:4,crit:.20},Wand:{bonus:6,crit:.15}};
+const ENEMY_TYPES=[{name:'Goblin',hp:25,dmg:6},{name:'Skeleton',hp:35,dmg:8},{name:'Mage',hp:28,dmg:12},{name:'Knight',hp:45,dmg:7},{name:'Demon',hp:60,dmg:14}];
+const AFFIXES=['Burning','Shielded','Vampiric','Swift','Cursed'];
+const RARITY_MULT={'Low':3,'Mid':12,'Best':25,'Super Rare':500};
+const ACHIEVEMENTS={
+  firstWork:{name:'First Day on the Job'},
+  firstDungeon:{name:'Into the Dark',money:20},
+  firstKill:{name:'First Blood'},
+  boss:{name:'Boss Slayer',title:'Boss Slayer',money:300},
+  level10:{name:'Apprentice',title:'Apprentice',money:100},
+  level20:{name:'Veteran',title:'Veteran',money:250},
+  richman:{name:'Richman',title:'Richman',money:500},
+  scripter:{name:'Scripter',title:'Scripter',money:300},
+  diceWin:{name:'Lucky',title:'Lucky',money:100},
+  diceLoss:{name:'Unlucky',title:'Unlucky',keys:1}
+};
+const THEMES={default:'',ember:'t-ember',frost:'t-frost',gold:'t-gold',shadow:'t-shadow'};
+const RARE_NAMES={goldenKey:'Golden Key',luckyCharm:'Lucky Charm',healthGem:'Health Gem',damageRune:'Damage Rune'};
+
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toDateString();
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+
+function newQuests(){return[
+  {id:'work',text:'Work 10 shifts',target:10,progress:0,reward:100},
+  {id:'kill',text:'Defeat 5 enemies',target:5,progress:0,reward:150},
+  {id:'dice',text:'Play dice once',target:1,progress:0,reward:200}
+];}
+function freshState(){return{
+  money:0,totalEarned:0,keys:0,potions:0,job:null,jobLevel:1,workCount:0,workCooldown:1500,
+  weapon:{level:1,cls:'Sword'},hp:100,
+  stats:{str:5,agi:5,vit:5,luck:5,wis:5,points:0},
+  town:{blacksmith:0,alchemist:0,market:0,temple:0},
+  rare:{goldenKey:0,luckyCharm:0,healthGem:0,damageRune:0},
+  prestige:0,dungeonLevel:1,dungeonClears:0,bossesKilled:0,
+  quests:newQuests(),questDay:today(),questsDone:0,
+  achievements:{},titles:['Beginner'],title:'Beginner',theme:'default'
+};}
+function load(){
+  try{const raw=localStorage.getItem(SAVE_KEY);if(raw)return Object.assign(freshState(),JSON.parse(raw));}catch(e){}
+  return freshState();
+}
+let S=load();
+let D=null;          // the dungeon run in progress, or null
+let logLines=[];
+let tab='work';
+let workReadyAt=0;
+let lastRoll=0;
+if(S.questDay!==today()){S.quests=newQuests();S.questDay=today();}
+
+function log(msg,cls=''){logLines.unshift({msg,cls});if(logLines.length>60)logLines.pop();}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}}
+function report(){
+  // Sends the arcade score when the page is inside the XEN GAMES arcade (ignored elsewhere)
+  const score=S.prestige*1000+S.dungeonClears*100+S.bossesKilled*250;
+  try{parent.postMessage({xenScore:score},'*');}catch(e){}
+}
+
+const maxHp=()=>100+S.rare.healthGem*10+S.stats.vit*5;
+const reviveHp=()=>Math.min(maxHp(),60+S.town.temple*10);
+const payMult=()=>(1+S.prestige*.25)*(1+S.town.market*.1)*(1+S.stats.str*.02)*(1+(S.jobLevel-1)*.25);
+
+function unlock(id){
+  const a=ACHIEVEMENTS[id];
+  if(!a||S.achievements[id])return;
+  S.achievements[id]=true;
+  log('🏆 Achievement: '+a.name,'gold');
+  if(a.money){S.money+=a.money;S.totalEarned+=a.money;}
+  if(a.keys)S.keys+=a.keys;
+  if(a.title&&!S.titles.includes(a.title))S.titles.push(a.title);
+}
+function quest(id){
+  for(const q of S.quests){
+    if(q.id===id&&q.progress<q.target){
+      q.progress++;
+      if(q.progress>=q.target){
+        S.money+=q.reward;S.totalEarned+=q.reward;S.questsDone++;
+        log(`Quest complete: ${q.text}! +${q.reward}`,'gold');
+      }
+    }
+  }
+}
+function levelUp(why){
+  S.jobLevel++;S.stats.points+=2;
+  log(`${why} Your ${S.job} job is now level ${S.jobLevel}. +2 stat points.`,'good');
+  if(S.jobLevel===10)unlock('level10');
+  if(S.jobLevel===20)unlock('level20');
+  if(S.job==='Merchant'&&S.jobLevel>=20){S.job='Scripter';log('You evolved into a Scripter!','gold');unlock('scripter');}
+  else if(S.job==='Farmer'&&S.jobLevel>=20){S.job='Richman';S.jobLevel=1;log('You evolved into a Richman! Your level resets to 1, but each shift pays far more.','gold');unlock('richman');}
+}
+function jobPay(){
+  switch(S.job){
+    case'Farmer':return 15;
+    case'Miner':return 20;
+    case'Merchant':return rnd(1,25);
+    case'Warrior':return 5;
+    case'Richman':return 250;
+    case'Scripter':return rnd(40,119);
+    default:return rnd(1,50);
+  }
+}
+
+/* ---------- Actions ---------- */
+function work(){
+  if(!S.job){log('Pick a job first.','warn');return;}
+  if(Date.now()<workReadyAt)return;
+  workReadyAt=Date.now()+S.workCooldown;
+  unlock('firstWork');
+  const pay=Math.floor(jobPay()*payMult());
+  S.money+=pay;S.totalEarned+=pay;S.workCount++;
+  log(`Worked as ${S.job} (Lv ${S.jobLevel}) and earned ${pay}.`);
+  let keyChance=(S.job==='Warrior'?.08:.04)+S.stats.luck*.002+(S.rare.luckyCharm?.05:0);
+  if(Math.random()<keyChance){S.keys++;log('You found a dungeon key!','good');}
+  if(Math.random()<.01)levelUp('A lucky break!');
+  if(S.workCount%20===0)levelUp('Shifts add up.');
+  quest('work');
+}
+function chooseJob(j){
+  if(S.job)return;
+  S.job=j;
+  if(j==='Warrior')S.weapon.level=Math.max(S.weapon.level,2);
+  log(`You became a ${j}. Start working to earn money.`,'good');
+}
+
+function enterDungeon(){
+  if(D)return;
+  if(S.keys<1){log('You need a dungeon key. Keep working to find one.','warn');return;}
+  S.keys--;
+  unlock('firstDungeon');
+  let rarity;
+  if(S.rare.goldenKey>0){S.rare.goldenKey--;rarity='Best';}
+  else{const roll=rnd(1,100);rarity=roll===100?'Super Rare':roll<=8?'Best':roll<=35?'Mid':'Low';}
+  const boss=(S.dungeonClears+1)%5===0;
+  D={rarity,boss,total:boss?11:10,room:1,enemy:null};
+  log(`You enter a ${rarity} dungeon (difficulty ${S.dungeonLevel}).${boss?' A boss waits at the end!':''}`,boss?'warn':'');
+  spawn();
+}
+function spawn(){
+  const dl=S.dungeonLevel;
+  if(D.boss&&D.room===D.total){
+    D.enemy={name:'Warden of the Deep',hp:200+dl*30,dmg:25+dl*4,affix:'Burning',boss:true};
+    log('⚠️ The Warden of the Deep rises!','warn');
+  }else{
+    const t=ENEMY_TYPES[rnd(0,ENEMY_TYPES.length-1)];
+    const affix=Math.random()<.5?'None':AFFIXES[rnd(0,AFFIXES.length-1)];
+    D.enemy={name:t.name,hp:Math.floor(t.hp*(1+dl*.4)),dmg:Math.floor(t.dmg+dl*2),affix,boss:false};
+  }
+  D.enemy.max=D.enemy.hp;
+}
+function playerDamage(e){
+  const c=CLASSES[S.weapon.cls];
+  let dmg=rnd(1,12)+S.weapon.level*c.bonus+S.stats.str*2;
+  if(Math.random()<c.crit*(1+S.stats.agi*.01)){dmg=Math.floor(dmg*1.5);log('Critical hit!','gold');}
+  dmg+=5*S.rare.damageRune;
+  if(e.affix==='Shielded')dmg=Math.floor(dmg*.5);
+  if(e.affix==='Cursed')dmg=Math.floor(dmg*.8);
+  return Math.max(1,dmg);
+}
+function attack(){
+  if(!D)return;
+  const e=D.enemy;
+  const dmg=playerDamage(e);
+  e.hp-=dmg;
+  log(`You hit ${e.name} for ${dmg}.`);
+  if(e.hp<=0)downEnemy();
+  else enemyTurn();
+}
+function enemyTurn(){
+  const e=D.enemy;
+  let dmg=e.dmg;
+  if(e.affix==='Burning')dmg+=5;
+  if(e.affix==='Swift')dmg=Math.floor(dmg*1.3);
+  if(e.affix==='Vampiric')e.hp=Math.min(e.max,e.hp+10);
+  if(Math.random()<.1){e.hp=Math.min(e.max,e.hp+20);log(`${e.name} patches itself up for 20 HP.`);}
+  S.hp-=dmg;
+  log(`${e.name} hits you for ${dmg}.`,'bad');
+  if(S.hp<=0)die();
+}
+function downEnemy(){
+  const e=D.enemy;
+  e.hp=0;
+  log(`${e.name} is defeated!`,'good');
+  unlock('firstKill');
+  quest('kill');
+  if(e.boss){S.bossesKilled++;unlock('boss');}
+  for(const k of Object.keys(RARE_NAMES)){
+    if(Math.random()<.05){S.rare[k]++;log(`You found a ${RARE_NAMES[k]}!`,'gold');}
+  }
+  if(D.room>=D.total)finishDungeon();
+  else{D.room++;spawn();}
+}
+function finishDungeon(){
+  let reward=Math.floor(rnd(1,6)*RARITY_MULT[D.rarity]*S.dungeonLevel*(1+S.prestige*.1));
+  if(D.boss)reward*=3;
+  S.money+=reward;S.totalEarned+=reward;S.dungeonClears++;
+  log(`Dungeon cleared! Earned ${reward}.`,'gold');
+  S.dungeonLevel++;
+  D=null;
+  report();
+}
+function die(){
+  log('You collapse. A temple priest drags you back to town and the run is lost.','bad');
+  D=null;
+  S.hp=reviveHp();
+}
+function flee(){
+  if(!D)return;
+  log('You flee the dungeon. Your run ends, but you keep your HP.');
+  D=null;
+}
+function potion(){
+  if(!D)return;
+  if(S.potions<1){log('No potions left.','warn');return;}
+  S.potions--;
+  const heal=35+S.town.alchemist*5+S.stats.wis*2;
+  S.hp=Math.min(maxHp(),S.hp+heal);
+  log(`You drink a potion and heal ${heal} HP.`,'good');
+  enemyTurn();
+}
+
+function shopOpen(){if(D){log('You cannot shop inside a dungeon.','warn');return false;}return true;}
+function buyWeapon(){
+  if(!shopOpen())return;
+  const cost=Math.floor(S.weapon.level*150*(1-S.town.blacksmith*.1));
+  if(S.money<cost){log('Not enough money.','warn');return;}
+  S.money-=cost;S.weapon.level++;log(`Weapon upgraded to level ${S.weapon.level}.`,'good');
+}
+function buyPotion(){
+  if(!shopOpen())return;
+  if(S.potions>=MAX_POTIONS){log(`You already carry ${MAX_POTIONS} potions.`,'warn');return;}
+  if(S.money<40){log('Not enough money.','warn');return;}
+  S.money-=40;S.potions++;log('Potion bought.','good');
+}
+function cutCooldown(){
+  if(!shopOpen())return;
+  if(S.workCooldown<=500){log('Shifts cannot get faster than 0.5 seconds.','warn');return;}
+  if(S.money<50){log('Not enough money.','warn');return;}
+  S.money-=50;S.workCooldown-=100;log(`Shifts now take ${(S.workCooldown/1000).toFixed(1)}s.`,'good');
+}
+function cycleWeapon(){
+  if(!shopOpen())return;
+  const names=Object.keys(CLASSES);
+  S.weapon.cls=names[(names.indexOf(S.weapon.cls)+1)%names.length];
+  log(`Weapon class is now ${S.weapon.cls}.`);
+}
+function upgradeTown(k){
+  const max={blacksmith:6,market:25}[k]??Infinity;
+  if(S.town[k]>=max){log('That upgrade is maxed out.','warn');return;}
+  if(S.money<150){log('Not enough money (150 needed).','warn');return;}
+  S.money-=150;S.town[k]++;
+  log(`${k[0].toUpperCase()+k.slice(1)} upgraded to level ${S.town[k]}.`,'good');
+}
+function allocate(k){
+  if(S.stats.points<1)return;
+  S.stats[k]++;S.stats.points--;
+}
+function dice(input){
+  if(S.jobLevel<10){log('Dice unlocks at job level 10.','warn');return;}
+  const bet=Math.floor(Number(input));
+  if(!(bet>=200&&bet<=1000)){log('Bet between 200 and 1000.','warn');return;}
+  if(bet>S.money){log("You don't have that much money.",'warn');return;}
+  quest('dice');
+  lastRoll=rnd(1,6);
+  if(lastRoll<=3){
+    const loss=Math.floor(bet/2);S.money-=loss;
+    log(`You rolled ${lastRoll}. You lost ${loss}.`,'bad');
+    unlock('diceLoss');
+  }else{
+    const gain=Math.floor(bet*1.56);S.money+=gain;S.totalEarned+=gain;
+    log(`You rolled ${lastRoll}. You won ${gain}!`,'good');
+    unlock('diceWin');
+  }
+}
+function prestige(){
+  if(D){log('Finish your dungeon run first.','warn');return;}
+  if(S.jobLevel<50||S.weapon.level<20||S.dungeonLevel<20){
+    log('Prestige needs Job Lv 50, Weapon Lv 20 and Dungeon Lv 20.','warn');return;
+  }
+  const f=freshState();
+  f.prestige=S.prestige+1;
+  f.stats={...S.stats,points:S.stats.points+10};
+  f.titles=S.titles;f.title=S.title;f.achievements=S.achievements;f.theme=S.theme;
+  f.totalEarned=S.totalEarned;f.bossesKilled=S.bossesKilled;
+  f.quests=S.quests;f.questDay=S.questDay;f.questsDone=S.questsDone;
+  S=f;
+  log(`You prestiged to level ${S.prestige}! Permanent bonuses: +25% pay, +10% dungeon rewards, +10 stat points.`,'gold');
+  report();
+}
+function newGame(){
+  if(!confirm('Start a brand new game? All progress is lost.'))return;
+  S=freshState();D=null;logLines=[];lastRoll=0;
+  log('A new adventure begins. Pick a job to start.','good');
+}
+
+/* ---------- Random events every 45 seconds ---------- */
+setInterval(()=>{
+  if(!S.job||D||Math.random()<.5)return;
+  const ev=rnd(0,4);
+  if(ev===0){S.money+=100;S.totalEarned+=100;log('A traveling merchant pays you 100 for a quick favor.','gold');}
+  if(ev===1){S.dungeonLevel++;log('A dungeon rift opens. Dungeon level rises!','warn');}
+  if(ev===2){S.hp=Math.min(maxHp(),S.hp+20);log('A passing priest blesses you: +20 HP.','good');}
+  if(ev===3){const loss=Math.floor(S.money*.1);S.money-=loss;log(`A thief steals ${loss} money!`,'bad');}
+  if(ev===4){S.rare.healthGem++;S.rare.damageRune++;log('A meteor drops a Health Gem and a Damage Rune!','gold');}
+  render();
+},45000);
+
+/* ---------- Rendering ---------- */
+const TABS={
+  work(){
+    if(!S.job)return`<h2>Choose your job</h2>
+      <p class="hint">Your job decides how you earn money. Warriors find more dungeon keys. Merchants earn random pay until they evolve.</p>
+      <div class="grid2">${['Farmer','Miner','Merchant','Warrior'].map(j=>`<button data-act="job" data-arg="${j}">${j}</button>`).join('')}</div>`;
+    const cooling=Date.now()<workReadyAt;
+    return`<h2>Work</h2>
+      <p class="hint">Each shift takes ${(S.workCooldown/1000).toFixed(1)}s. Every 20 shifts your job levels up. Pay multiplier: x${payMult().toFixed(2)}.</p>
+      <div class="bar"><i id="wbar"></i></div>
+      <button id="workBtn" data-act="work" ${cooling?'disabled':''}>⛏️ Work shift</button>
+      <p class="hint">Shifts toward next job level: ${S.workCount%20}/20 · Total shifts: ${S.workCount}</p>`;
+  },
+  dungeon(){
+    if(!D){
+      const toBoss=5-(S.dungeonClears%5);
+      return`<h2>Dungeon</h2>
+        <p class="hint">Each run has 10 rooms. Every 5th clear, the run ends with a boss room that pays triple. The next boss is in ${toBoss} run${toBoss===1?'':'s'}.</p>
+        <p class="big">${S.keys} key${S.keys===1?'':'s'}</p>
+        <button data-act="enter" ${S.keys<1?'disabled':''}>🚪 Enter dungeon (1 key)</button>`;
+    }
+    const e=D.enemy;
+    return`<h2>Room ${D.room}/${D.total}${D.boss?' · BOSS':''} · ${D.rarity} dungeon</h2>
+      <p class="enemy">${e.name} ${e.affix!=='None'?`<span class="tag">${e.affix}</span>`:''}</p>
+      <div class="hpbar enemyBar"><i style="width:${Math.max(0,e.hp)/e.max*100}%"></i></div>
+      <p class="hint">Enemy HP ${Math.max(0,Math.ceil(e.hp))}/${e.max} · Your HP ${Math.max(0,Math.floor(S.hp))}/${maxHp()}</p>
+      <button data-act="attack">⚔️ Attack</button>
+      <button class="ghost" data-act="potion" ${S.potions<1?'disabled':''}>🧪 Potion (${S.potions})</button>
+      <button class="ghost" data-act="flee">🏃 Flee</button>
+      <p class="hint">Keyboard: Space attacks, P uses a potion.</p>`;
+  },
+  shop(){
+    const wc=Math.floor(S.weapon.level*150*(1-S.town.blacksmith*.1));
+    const dis=D?'disabled':'';
+    return`<h2>Shop</h2>
+      ${D?'<p class="hint">The shop is closed while you are in a dungeon.</p>':''}
+      <div class="grid2">
+        <button data-act="buyWeapon" ${dis}>Upgrade weapon (${wc})</button>
+        <button data-act="buyPotion" ${dis||(S.potions>=MAX_POTIONS?'disabled':'')}>Buy potion (40) [${S.potions}/${MAX_POTIONS}]</button>
+        <button data-act="cutCooldown" ${dis}>Faster shifts (50) [${(S.workCooldown/1000).toFixed(1)}s]</button>
+        <button class="ghost" data-act="cycleWeapon" ${dis}>Weapon class: ${S.weapon.cls}</button>
+      </div>`;
+  },
+  town(){
+    const up=(k,label,desc,max)=>`<div class="card" style="padding:10px">
+      <div class="row"><b>${label}</b><span>Lv ${S.town[k]}${max?'/'+max:''}</span></div>
+      <p class="hint">${desc}</p>
+      <button data-act="upgrade" data-arg="${k}" ${S.town[k]>=(max||Infinity)?'disabled':''}>Upgrade (150)</button></div>`;
+    return`<h2>Town</h2><div class="grid2">
+      ${up('blacksmith','Blacksmith','Weapon upgrades cost 10% less per level.',6)}
+      ${up('alchemist','Alchemist','Potions heal 5 more per level.')}
+      ${up('market','Market','Shift pay rises 10% per level.',25)}
+      ${up('temple','Temple','Revive with 10 more HP per level.')}
+    </div>`;
+  },
+  quests(){
+    return`<h2>Daily Quests</h2>
+      ${S.quests.map(q=>`<div class="row"><span>${q.text}</span><b>${Math.min(q.progress,q.target)}/${q.target} · +${q.reward}</b></div>`).join('')}
+      <p class="hint">Quests refresh every day. Completed so far: ${S.questsDone}.</p>`;
+  },
+  dice(){
+    if(S.jobLevel<10)return`<h2>Dice</h2><p class="hint">Dice unlocks at job level 10. Bet 200–1000. Roll 1–3 and you lose half your bet. Roll 4–6 and you win 1.56x.</p><p class="hint">Locked: reach job level 10 first.</p>`;
+    return`<h2>Dice</h2>
+      <p class="hint">Bet 200–1000. Roll 1–3 and you lose half your bet. Roll 4–6 and you win 1.56x.</p>
+      <input id="bet" type="number" min="200" max="1000" value="200">
+      <button data-act="dice">🎲 Roll</button>
+      ${lastRoll?`<p class="big">You rolled ${lastRoll}</p>`:''}`;
+  },
+  character(){
+    const names={str:'Strength',agi:'Agility',vit:'Vitality',luck:'Luck',wis:'Wisdom'};
+    const achv=Object.entries(ACHIEVEMENTS).map(([id,a])=>`<div class="row"><span>${a.name}</span><b>${S.achievements[id]?'✔️':'🔒'}</b></div>`).join('');
+    return`<h2>Stats · ${S.stats.points} points to spend</h2>
+      <div class="grid2">${Object.keys(names).map(k=>`<button class="ghost" data-act="stat" data-arg="${k}" ${S.stats.points<1?'disabled':''}>+ ${names[k]} (${S.stats[k]})</button>`).join('')}</div>
+      <h2 style="margin-top:16px">Title</h2>
+      <div class="grid2">${S.titles.map(t=>`<button class="${t===S.title?'':'ghost'}" data-act="title" data-arg="${t}">${t}</button>`).join('')}</div>
+      <h2 style="margin-top:16px">Theme</h2>
+      <div class="grid2">${Object.keys(THEMES).map(t=>`<button class="${t===S.theme?'':'ghost'}" data-act="theme" data-arg="${t}">${t}</button>`).join('')}</div>
+      <h2 style="margin-top:16px">Achievements</h2>${achv}
+      <h2 style="margin-top:16px">Prestige</h2>
+      <p class="hint">Needs Job Lv 50, Weapon Lv 20 and Dungeon Lv 20. Resets your run for permanent bonuses: +25% pay, +10% dungeon rewards and +10 stat points.</p>
+      <button data-act="prestige">⭐ Prestige (now ${S.prestige})</button>`;
+  }
+};
+function renderPanel(){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.arg===tab));
+  $('panel').innerHTML=TABS[tab]();
+}
+function renderSide(){
+  const mh=maxHp();
+  const hp=Math.max(0,S.hp);
+  $('side').innerHTML=`<h2>Character</h2>
+    <div class="hpbar"><i style="width:${Math.min(100,hp/mh*100)}%"></i></div>
+    <div class="row"><span>HP</span><b>${Math.floor(hp)}/${mh}</b></div>
+    <div class="row"><span>Money</span><b>${S.money}</b></div>
+    <div class="row"><span>Keys</span><b>${S.keys}</b></div>
+    <div class="row"><span>Potions</span><b>${S.potions}/${MAX_POTIONS}</b></div>
+    <div class="row"><span>Job</span><b>${S.job||'None'}${S.job?' Lv '+S.jobLevel:''}</b></div>
+    <div class="row"><span>Weapon</span><b>${S.weapon.cls} Lv ${S.weapon.level}</b></div>
+    <div class="row"><span>Dungeon</span><b>Lv ${S.dungeonLevel} · ${S.dungeonClears} cleared</b></div>
+    <div class="row"><span>Prestige</span><b>${S.prestige}</b></div>
+    <div class="row"><span>Title</span><b>${S.title}</b></div>
+    <h2 style="margin-top:14px">Adventure log</h2>
+    <div class="log">${logLines.map(l=>`<p class="${l.cls}">${l.msg}</p>`).join('')}</div>`;
+}
+function render(){
+  if(S.theme==null)S.theme='default';
+  document.body.className=THEMES[S.theme]||'';
+  renderSide();
+  renderPanel();
+  save();
+}
+
+/* ---------- Input ---------- */
+const ACTIONS={
+  tab(t){tab=t;},
+  job:chooseJob,
+  work,
+  enter:enterDungeon,
+  attack,
+  potion,
+  flee,
+  buyWeapon,buyPotion,cutCooldown,cycleWeapon,
+  upgrade:upgradeTown,
+  dice:()=>dice($('bet')?$('bet').value:0),
+  stat:allocate,
+  title(t){if(S.titles.includes(t))S.title=t;},
+  theme(t){S.theme=t;},
+  prestige,
+  newGame
+};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');
+  if(!b||b.disabled)return;
+  const f=ACTIONS[b.dataset.act];
+  if(!f)return;
+  f(b.dataset.arg);
+  render();
+});
+document.addEventListener('keydown',e=>{
+  if(!D||e.target.tagName==='INPUT')return;
+  if(e.code==='Space'){e.preventDefault();attack();render();}
+  else if(e.key==='p'||e.key==='P'){potion();render();}
+});
+
+/* smooth work-cooldown bar and button state */
+setInterval(()=>{
+  const left=workReadyAt-Date.now();
+  const bar=$('wbar');
+  if(bar)bar.style.width=(left>0?(1-left/S.workCooldown)*100:100)+'%';
+  const wb=$('workBtn');
+  if(wb)wb.disabled=left>0;
+},100);
+/* autosave every 10 seconds */
+setInterval(save,10000);
+window.addEventListener('pagehide',save);
+
+if(logLines.length===0)log(S.job?'Welcome back, adventurer.':'Welcome to Adventure Quest. Pick a job to start working.');
+render();
+</script>
+</body></html>
