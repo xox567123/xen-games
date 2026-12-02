@@ -2775,5 +2775,17 @@ $('premBtn').onclick=()=>openRedeem('');
 $('premGo').onclick=doRedeem;
 premIn.addEventListener('keydown',e=>{if(e.key==='Enter')doRedeem()});
 $('premClose').onclick=()=>premOv.style.display='none';
+const cancelBtn=$('premCancel');
+function renderCancel(){cancelBtn.style.display=isPremium()?'inline-block':'none'}
+function cancelPlan(){
+  if(!isPremium())return;
+  if(!confirm('This will remove the rest of your premium time. Refunds will not be given. Continue?'))return;
+  try{localStorage.removeItem('xen_premium_until')}catch(e){}
+  premMsg.textContent='Your premium plan was cancelled on this device.';
+  updatePremBtn();renderCards();renderCancel();
+}
+cancelBtn.onclick=cancelPlan;
+const _openRedeemBase=openRedeem;
+openRedeem=function(gameName){_openRedeemBase(gameName);renderCancel()};
 updatePremBtn();
 
