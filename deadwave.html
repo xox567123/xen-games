@@ -302,7 +302,7 @@ function die(){state='dead';P.alive=false;document.exitPointerLock&&document.exi
 // Connection settings: STUN finds the direct route, TURN relays the connection when the direct route is blocked (TCP on port 443 gets through most firewalls)
 // YOUR Render server address (no https://). Example: xen-peer.onrender.com
 // Until you change it, the game uses the free public matching server instead.
-const PEER_OWN='YOUR-APP-NAME.onrender.com';
+const PEER_OWN='https://xen-games.onrender.com';
 const PEER_CFG={...(PEER_OWN.startsWith('YOUR-APP')?{}:{host:PEER_OWN,port:443,path:'/peerjs',secure:true}),config:{iceServers:[
   {urls:'stun:stun.l.google.com:19302'},
   {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
