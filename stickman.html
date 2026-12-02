@@ -95,6 +95,11 @@ canvas{display:block}
 </div>
 
 <script>
+// ===== PREMIUM CHECK: Stickman Wars needs a premium pass (redeemed on the XEN GAMES arcade) =====
+(function(){let u=0;try{u=+localStorage.getItem('xen_premium_until')||0}catch(e){}
+ if(Date.now()<u)return;
+ document.body.innerHTML='<div style="position:fixed;inset:0;background:#0b0f18;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:18px system-ui;text-align:center;padding:20px"><h1 style="font:900 40px Impact,Arial">STICKMAN WARS</h1><p>Stickman Wars is a premium game.</p><p><a href="index.html" style="color:#39e6c3">Redeem a premium code at the XEN GAMES arcade</a>, then come back and refresh.</p></div>';
+ throw new Error('premium required');})();
 'use strict';
 /* ================= SETUP ================= */
 const $=id=>document.getElementById(id);
