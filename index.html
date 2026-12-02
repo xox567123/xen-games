@@ -82,6 +82,7 @@ footer{max-width:1120px;margin:0 auto;padding:30px 20px 50px;color:var(--muted);
 <div class="spacer"></div>
 <button id="premBtn">⭐ Redeem premium</button>
 <button id="nickBtn">👤 Set nickname</button>
+<button id="admPremBtn" style="display:none">🛠 Premium codes</button>
 <input id="search" placeholder="Search games…" autocomplete="off">
 </div>
 <div class="filters" id="filters"></div>
@@ -119,11 +120,23 @@ footer{max-width:1120px;margin:0 auto;padding:30px 20px 50px;color:var(--muted);
 <!-- premium redeem popup -->
 <div class="modal" id="premOv"><div class="mbox">
 <h2>⭐ Premium</h2>
-<p>Premium games: Dead Wave, Zombie Defense, Adventure Quest, Stickman Wars, XenOS, Wordle and XenBot.</p>
+<p>Premium games: Dead Wave, Zombie Defense, Adventure Quest, Stickman Wars, XenOS, Wordle and XenBot. Enter the code you were given.</p>
 <input id="premIn" maxlength="12" placeholder="Premium code" autocomplete="off" inputmode="numeric">
 <p class="err" id="premMsg"></p>
 <div class="row"><button class="mbtn" id="premGo">REDEEM</button><button class="mbtn ghost" id="premClose">Close</button></div>
 <div class="row"><button class="mbtn danger" id="premCancel" style="display:none;background:#ff4d6d;color:#fff">Cancel plan</button></div>
+</div></div>
+
+<!-- admin: premium code manager (shown only to the admin nickname) -->
+<div class="modal" id="admPremOv"><div class="mbox wide">
+<div class="lbHead"><h2>🛠 Premium codes</h2><button id="admPremClose">✕ Close</button></div>
+<p>Make a one-use code. Pick how much premium time it gives:</p>
+<div class="row" style="flex-wrap:wrap">
+<button class="mbtn" data-days="1">1 day</button><button class="mbtn" data-days="7">1 week</button><button class="mbtn" data-days="30">1 month</button><button class="mbtn" data-days="180">6 months</button><button class="mbtn" data-days="365">1 year</button>
+</div>
+<p id="admNew" style="font:900 26px ui-monospace,monospace;color:#39e6c3;letter-spacing:2px;min-height:34px;margin:12px 0 4px"></p>
+<p class="err" id="admErr"></p>
+<div id="admList" style="max-height:340px;overflow:auto;margin-top:10px"></div>
 </div></div>
 
 <!-- leaderboard popup -->
