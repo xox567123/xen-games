@@ -5,7 +5,7 @@ const GAME_RE = /^[a-z0-9-]{1,40}$/;
 const NAME_RE = /^[A-Za-z0-9 _.\-!]{1,16}$/;
 const KEEP_PER_GAME = 100;
 // Names are checked with letters only (lowercased, no spaces or symbols), so tricks like "F.U.C.K" are caught too
-const BAD_WORDS = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'faggot', 'fagg', 'retard', 'asshole', 'dick'];
+const BAD_WORDS = ['fuck', 'shit', 'bitch', 'cunt', 'nig', 'coc', 'dic', 'faggot', 'fagg', 'retard', 'asshole', 'dick'];
 function isBadName(name) {
   const flat = name.toLowerCase().replace(/[^a-z]/g, '');
   return BAD_WORDS.some(w => flat.includes(w));
