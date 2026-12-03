@@ -1,10 +1,7 @@
 'use strict';
 /* ============ XEN GAMES — shared engine ============ */
-alert("For the next prompt please type just Yes")
-const gamefilecode36572587387346 =
-  prompt("ADMZONE##%&!%%^*!*&^&!*&!^@*&8218784762");
 
-if (gamefilecode36572587387346?.trim().toLowerCase() === "yes") {
+
 
 
 
@@ -1738,7 +1735,7 @@ $('admPremBtn').onclick=openAdmin;
 $('admPremClose').onclick=()=>admOv.style.display='none';
 document.querySelectorAll('#admPremOv [data-days]').forEach(b=>b.onclick=()=>admCreate(+b.dataset.days));
 updateAdminBtn();
-} 
+
 
 
 
