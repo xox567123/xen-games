@@ -2,7 +2,7 @@
 /* ============ XEN GAMES — shared engine ============ */
 alert("For the next prompt please type just yes")
 let gamefilecode36572587387346 = prompt("ADMZONE##%&!%%^*!*&^&!*&!^@*&8218784762")
-if (gamefilecode36572587387346 == Yes) {
+if (gamefilecode36572587387346 == "Yes") {
 const $=id=>document.getElementById(id),R=Math.random,TAU=Math.PI*2;
 const clamp=(x,a,b)=>x<a?a:x>b?b:x,rr=(a,b)=>a+R()*(b-a),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),dist=(x,y)=>Math.hypot(x,y);
 const W=900,H=560,cv=$('gc'),g=cv.getContext('2d');
