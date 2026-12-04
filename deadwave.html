@@ -421,7 +421,7 @@ addEventListener('wheel',e=>{if(state!=='play')return;const c=ORDER.indexOf(pend
 addEventListener('mousedown',e=>{if(state!=='play')return;if(!document.pointerLockElement)renderer.domElement.requestPointerLock&&renderer.domElement.requestPointerLock();if(e.button===0)firing=true;if(e.button===2)rmb=true});
 addEventListener('mouseup',e=>{if(e.button===0)firing=false;if(e.button===2)rmb=false});addEventListener('contextmenu',e=>e.preventDefault());
 let lookSkip=0;document.addEventListener('pointerlockchange',()=>{lookSkip=2});
-addEventListener('mousemove',e=>{if(state==='play'&&document.pointerLockElement){if(lookSkip>0){lookSkip--;return}const mxv=clamp(e.movementX,-40,40),myv=clamp(e.movementY,-40,40);const ms=.0022*cam.fov/75;yaw-=mxv*ms;pitch=clamp(pitch-myv*ms,-1.2,1.2);mdx+=mxv;mdy+=myv}});
+addEventListener('mousemove',e=>{if(state==='play'&&document.pointerLockElement){if(lookSkip>0){lookSkip--;return}const mxv=clamp(e.movementX,-40,40),myv=clamp(e.movementY,-40,40);const ms=.0022*cam.fov/75*dwSens();yaw-=mxv*ms;pitch=clamp(pitch-myv*ms,-1.2,1.2);mdx+=mxv;mdy+=myv}});
 $('go').onclick=()=>{if(mp.role==='client')return;storyRestore();AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(state!=='paused')reset();state='play';if(mp.role==='host')mpSend({t:'start'});$('ov').style.display='none';renderer.domElement.requestPointerLock&&renderer.domElement.requestPointerLock()};
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&state==='play'){state='paused';firing=false;rmb=false;$('msg').innerHTML='PAUSED';$('go').textContent='RESUME';$('ov').style.display='flex'}});
 
@@ -747,6 +747,1006 @@ addEventListener('keydown',e=>{if(!story.on)return;if(e.code==='KeyF')story.inte
 buildCut();
 
 let last=performance.now();
+// ================= DEAD WAVE EXTENSION: perks, grenades, crates, modifiers, streaks, achievements and records =================
+// Everything here wraps the functions above (update, hurt, nextWave, spawnZ, reset, die, dropCoins, startReload) so the core game stays untouched.
+(function(){
+// ---------- styles ----------
+const dwStyle=document.createElement('style');
+dwStyle.textContent=`
+#dwmap{position:fixed;right:16px;top:52px;width:150px;height:150px;border-radius:50%;border:1px solid #fff4;pointer-events:none;box-shadow:0 0 12px #000a}
+#dwx{position:fixed;left:16px;top:44px;font:700 13px system-ui;color:#dfe8f5;text-shadow:0 0 6px #000;line-height:1.5;pointer-events:none;max-width:420px}
+#dwFeed{position:fixed;left:16px;top:150px;width:300px;font:13px system-ui;pointer-events:none;text-shadow:0 0 6px #000}
+#dwFeed div{transition:opacity .6s;margin-bottom:3px}
+#dwToast{position:fixed;left:50%;top:92px;transform:translateX(-50%);font:700 15px system-ui;background:#000a;padding:8px 16px;border-radius:10px;border:1px solid #ffffff30;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.dwf{position:fixed;font:800 18px system-ui;pointer-events:none;text-shadow:0 0 6px #000;animation:dwUp .9s forwards;transform:translate(-50%,-50%)}
+@keyframes dwUp{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-46px}}
+#dwPerks,#dwRec,#dwHelp{position:fixed;inset:0;background:#05070eee;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:60;padding:16px;box-sizing:border-box;text-align:center;overflow:auto}
+#dwPerks h2,#dwRec h2,#dwHelp h2{font:900 28px system-ui;margin:0;color:#fff;letter-spacing:.04em}
+#dwPerks p,#dwRec p,#dwHelp p{margin:0;color:#b9c9e8;font:14px system-ui;line-height:1.5}
+.dwCards{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.dwc{width:220px;padding:16px;border-radius:14px;border:1px solid #ffffff30;background:#121a2e;color:#eef;cursor:pointer;text-align:left;font:14px system-ui;line-height:1.4}
+.dwc:hover{border-color:#39e6c3;transform:translateY(-2px)}
+.dwc b{display:block;font:800 17px system-ui;margin-bottom:6px;color:#fff}
+.dwc small{color:#8da0c0}
+.dwTable{border-collapse:collapse;font:14px system-ui;min-width:280px}
+.dwTable td{padding:5px 12px;border-bottom:1px solid #ffffff14;text-align:left}
+.dwTable td:last-child{text-align:right;font-weight:700;color:#39e6c3}
+.dwAch{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:640px}
+.dwAch div{width:196px;padding:9px 10px;border-radius:10px;border:1px solid #ffffff20;text-align:left;font:13px system-ui;background:#121a2e;color:#8da0c0}
+.dwAch div.on{border-color:#39e6c3;background:#0f2a2a;color:#dfe8f5}
+.dwAch b{display:block;color:#fff;font:800 14px system-ui}
+.dwBtn{font:700 15px system-ui;padding:10px 22px;border-radius:9px;border:1px solid #ffffff40;background:#182238;color:#fff;cursor:pointer}
+@media (max-width:600px){#dwmap{width:110px;height:110px;top:50px}#dwFeed{width:200px;top:140px}.dwc{width:100%}}
+`;
+document.head.appendChild(dwStyle);
+
+// ---------- overlay elements ----------
+const mkEl=(id)=>{const e=document.createElement('div');e.id=id;document.body.appendChild(e);return e};
+const hudX=mkEl('dwx'),feedEl=mkEl('dwFeed'),toastEl=mkEl('dwToast'),perkEl=mkEl('dwPerks'),recEl=mkEl('dwRec'),helpEl=mkEl('dwHelp');
+const mapC=document.createElement('canvas');mapC.id='dwmap';mapC.width=mapC.height=150;document.body.appendChild(mapC);
+const mapX=mapC.getContext('2d');
+perkEl.innerHTML='<h2 id="dwpT"></h2><p id="dwpS"></p><div class="dwCards" id="dwpC"></div><p>Pick one upgrade to keep going</p>';
+helpEl.innerHTML='<h2>Controls</h2><p><b>WASD</b> move &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump &nbsp; <b>Mouse</b> look</p><p><b>Left click</b> fire or slash &nbsp; <b>Right click</b> aim &nbsp; <b>R</b> reload &nbsp; <b>1-5</b> or wheel switch weapons</p><p><b>G</b> throw grenade &nbsp; <b>E</b> spin move &nbsp; <b>B</b> buy ammo &nbsp; <b>H</b> buy health &nbsp; <b>U</b> buy melee damage</p><p><b>Tab</b> show or hide this help &nbsp; <b>Esc</b> pause</p><button class="dwBtn" id="dwHelpX">Close</button>';
+
+// ---------- small helpers ----------
+const dwReadJ=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'?v:d}catch(e){return d}};
+const dwWriteJ=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const DW_STATS_KEY='xen_dw_stats',DW_ACH_KEY='xen_dw_ach';
+const dwStats=Object.assign({best:0,kills:0,heads:0,runs:0,bestStreak:0,crates:0,grenadeKills:0,playSec:0,perfect:0,bosses:0,byGun:{},byType:{0:0,1:0,2:0,3:0}},dwReadJ(DW_STATS_KEY,{}));
+const dwAch=dwReadJ(DW_ACH_KEY,{});
+const TYPE_NAMES=['Walker','Runner','Brute','Boss'];
+const fmtSec=s=>Math.floor(s/60)+'m '+Math.floor(s%60)+'s';
+let toastT=0;
+function toast(t,ms=2600){toastEl.textContent=t;toastEl.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.style.opacity=0},ms)}
+function feed(t,col){
+  const d=document.createElement('div');d.textContent=t;d.style.color=col||'#eee';
+  feedEl.prepend(d);
+  while(feedEl.children.length>5)feedEl.lastChild.remove();
+  setTimeout(()=>{d.style.opacity=0},2400);setTimeout(()=>d.remove(),3100);
+}
+const floatTmp=new V();
+function floatText(pos,t,col){
+  if(document.querySelectorAll('.dwf').length>40)return;
+  floatTmp.copy(pos).project(cam);
+  if(floatTmp.z>1)return;
+  const d=document.createElement('div');d.className='dwf';d.textContent=t;d.style.color=col;
+  d.style.left=((floatTmp.x*.5+.5)*innerWidth)+'px';d.style.top=((-floatTmp.y*.5+.5)*innerHeight)+'px';
+  document.body.appendChild(d);setTimeout(()=>d.remove(),900);
+}
+
+// ---------- achievements ----------
+const DW_ACHS=[
+  {id:'first',name:'First Blood',desc:'Score your first kill',ok:s=>s.kills>=1},
+  {id:'ten',name:'Ten Down',desc:'Reach 10 total kills',ok:s=>s.kills>=10},
+  {id:'hundred',name:'Century',desc:'Reach 100 total kills',ok:s=>s.kills>=100},
+  {id:'head',name:'Headhunter',desc:'Land a headshot',ok:s=>s.heads>=1},
+  {id:'streak5',name:'On Fire',desc:'Get a 5-kill streak',ok:s=>s.bestStreak>=5},
+  {id:'wave5',name:'Hold the Line',desc:'Reach wave 5',ok:s=>s.best>=5},
+  {id:'wave10',name:'Survivor',desc:'Reach wave 10',ok:s=>s.best>=10},
+  {id:'crates',name:'Supply Run',desc:'Collect 3 crates',ok:s=>s.crates>=3},
+  {id:'nade',name:'Fire in the Hole',desc:'Kill a zombie with a grenade',ok:s=>s.grenadeKills>=1},
+  {id:'boss',name:'Giant Slayer',desc:'Defeat a boss',ok:s=>s.bosses>=1},
+  {id:'perfect',name:'Untouchable',desc:'Clear a wave without taking damage',ok:s=>s.perfect>=1},
+  {id:'run5',name:'Regular',desc:'Finish 5 runs',ok:s=>s.runs>=5}
+];
+function checkAch(){
+  for(const a of DW_ACHS){
+    if(!dwAch[a.id]&&a.ok(dwStats)){
+      dwAch[a.id]=true;dwWriteJ(DW_ACH_KEY,dwAch);
+      toast('Achievement unlocked: '+a.name+' · '+a.desc,3400);
+    }
+  }
+}
+
+// ---------- wave modifiers ----------
+const DW_MODS=[
+  {id:'calm',name:'Calm',desc:'No modifier this wave.',w:3},
+  {id:'blood',name:'Blood Moon',desc:'Crates and coins are doubled. The sky turns red.',w:1},
+  {id:'rush',name:'Rush',desc:'Zombies run 25% faster.',w:1},
+  {id:'armor',name:'Armoured',desc:'Zombies have 50% more health.',w:1},
+  {id:'fog',name:'Heavy Fog',desc:'Visibility drops. Stay sharp.',w:1}
+];
+let dwMod=DW_MODS[0];
+function rollMod(){
+  if(wave%5===0){dwMod=DW_MODS[0];return}
+  if(R()<.5){dwMod=DW_DAILY_MOD;return}
+  const total=DW_MODS.reduce((a,m)=>a+m.w,0);
+  let r=R()*total;
+  for(const m of DW_MODS){r-=m.w;if(r<=0){dwMod=m;return}}
+  dwMod=DW_MODS[0];
+}
+
+// ---------- perks and restock ----------
+const DW_PERKS=[
+  {id:'heavy',name:'Heavy Rounds',desc:'+25% damage to every zombie.'},
+  {id:'medic',name:'Field Medic',desc:'Heal 2 HP per second after 4 seconds without being hit.'},
+  {id:'scav',name:'Scavenger',desc:'Zombies drop an extra burst of coins.'},
+  {id:'quick',name:'Quick Hands',desc:'Reload 30% faster.'},
+  {id:'frag',name:'Frag Master',desc:'+2 grenades every wave.'},
+  {id:'lucky',name:'Lucky Crates',desc:'Crates drop twice as often.'},
+  {id:'thick',name:'Thick Skin',desc:'Take 20% less damage from every hit.'},
+  {id:'vamp',name:'Vampire',desc:'Each kill restores 3 HP.'}
+];
+const DW_RESTOCK=[
+  {id:'ammo',name:'Restock',desc:'+3 magazines for your current gun.',apply:()=>{const g=curGun();if(g&&g.a)g.a.res+=g.ammoN*3}},
+  {id:'hp',name:'Field Dressing',desc:'Restore 40 HP now.',apply:()=>{P.hp=Math.min(100,P.hp+40)}},
+  {id:'nade',name:'Grenade Cache',desc:'+2 grenades right now.',apply:()=>{dwGrenades+=2}}
+];
+const dwPerks={};
+function perkChoices(n){
+  const pool=DW_PERKS.filter(p=>!dwPerks[p.id]).map(p=>({id:p.id,name:p.name,desc:p.desc,apply:()=>{dwPerks[p.id]=true}}));
+  const out=[];
+  while(out.length<n&&pool.length)out.push(pool.splice(Math.floor(R()*pool.length),1)[0]);
+  while(out.length<n){
+    const r=DW_RESTOCK[Math.floor(R()*DW_RESTOCK.length)];
+    if(!out.some(o=>o.id===r.id))out.push(r);
+  }
+  return out;
+}
+
+// ---------- run state ----------
+let dwGrenades=0,dwGren=[],dwCrates=[],dwGate=0;
+let dwStreak=0,dwRunStreak=0,dwLastKill=-99,dwRunStart=0;
+let dwWaveKills=0,dwWaveHeads=0,dwWaveDmg=0,dwWaveStart=0;
+let dwPrevHp=100,dwLastHitT=-99,dwHbT=0,dwHudT=0,dwInGren=false,dwTutorialDone=false;
+
+// ---------- crates ----------
+const DW_CRATE_G=new THREE.BoxGeometry(.5,.5,.5);
+const DW_CRATE_HP=new THREE.MeshLambertMaterial({color:0x2f9e4f,emissive:0x0b3b18});
+const DW_CRATE_AM=new THREE.MeshLambertMaterial({color:0xd8b33a,emissive:0x3b2e08});
+function dwSpawnCrate(p){
+  const kind=R()<.5?'hp':'ammo';
+  const m=new THREE.Mesh(DW_CRATE_G,kind==='hp'?DW_CRATE_HP:DW_CRATE_AM);
+  m.position.set(p.x,.3,p.z);m.castShadow=true;scene.add(m);
+  dwCrates.push({m,kind,t:0});
+}
+function dwCollect(dt){
+  for(let i=dwCrates.length-1;i>=0;i--){
+    const c=dwCrates[i];
+    c.t+=dt;
+    c.m.rotation.y+=dt*2;
+    c.m.position.y=.3+Math.sin(c.t*3)*.08;
+    const d=Math.hypot(c.m.position.x-P.p.x,c.m.position.z-P.p.z);
+    if(P.alive&&d<1.3){
+      if(c.kind==='hp'){P.hp=Math.min(100,P.hp+25);feed('+25 HP from crate','#7ef0a0')}
+      else{
+        const g=curGun();
+        if(g&&g.a){g.a.res+=g.ammoN;feed('+'+g.ammoN+' '+g.name.toLowerCase()+' ammo','#ffe27a')}
+      }
+      dwStats.crates++;dwWriteJ(DW_STATS_KEY,dwStats);checkAch();
+      scene.remove(c.m);dwCrates.splice(i,1);
+      sfx(1000,.08,'sine',.05);
+    }else if(c.t>40){scene.remove(c.m);dwCrates.splice(i,1)}
+  }
+}
+
+// ---------- grenades ----------
+const DW_GREN_G=new THREE.SphereGeometry(.09,8,6),DW_GREN_M=new THREE.MeshLambertMaterial({color:0x3f5a2a});
+const DW_BOOM_M=new THREE.MeshBasicMaterial({color:0xffb040});
+const dwBoomL=new THREE.PointLight(0xff8833,0,14);scene.add(dwBoomL);
+let dwBoomT=0;
+function dwThrow(){
+  if(state!=='play'||dwGrenades<=0||!P.alive||mp.role==='client')return;
+  dwGrenades--;
+  const m=new THREE.Mesh(DW_GREN_G,DW_GREN_M);
+  const dir=cam.getWorldDirection(new V());
+  m.position.copy(cam.position);m.castShadow=true;scene.add(m);
+  dwGren.push({m,v:dir.multiplyScalar(14).add(new V(0,4,0)),fuse:1.6});
+  sfx(260,.08,'triangle',.03);
+}
+function dwExplode(p){
+  dwBoomL.position.copy(p);dwBoomL.intensity=6;dwBoomT=.35;
+  burst(p,28,new V(0,1,0),9,DW_BOOM_M,1.5);
+  burst(p,14,new V(0,0,0),6,BLOOD,1);
+  shake=Math.max(shake,.6);
+  sfx(80,.6,'sawtooth',.14,30);
+  let got=0;
+  dwInGren=true;
+  for(const z of zs){
+    if(z.dead)continue;
+    const dx=z.p.x-p.x,dz=z.p.z-p.z,d=Math.hypot(dx,dz);
+    if(d>4.5)continue;
+    const dir=new V(dx/(d||1),0,dz/(d||1));
+    const k0=kills;
+    hurt(z,140*(1-d/4.5)+25,dir,false);
+    if(kills>k0)got++;
+  }
+  dwInGren=false;
+  if(got){
+    dwStats.grenadeKills+=got;dwWriteJ(DW_STATS_KEY,dwStats);
+    feed('Grenade: '+got+' down','#ff9a5c');checkAch();
+  }
+}
+function dwUpdateGren(dt){
+  for(let i=dwGren.length-1;i>=0;i--){
+    const g=dwGren[i];
+    g.v.y-=G*.8*dt;
+    g.m.position.addScaledVector(g.v,dt);
+    g.m.rotation.x+=dt*10;
+    if(g.m.position.y<.09){g.m.position.y=.09;g.v.y=Math.abs(g.v.y)*.35;g.v.x*=.55;g.v.z*=.55}
+    const rr2=Math.hypot(g.m.position.x,g.m.position.z);
+    if(rr2>ARENA-1){const k=(ARENA-1)/rr2;g.m.position.x*=k;g.m.position.z*=k;g.v.x*=-.4;g.v.z*=-.4}
+    g.fuse-=dt;
+    if(g.fuse<=0){dwExplode(g.m.position.clone());scene.remove(g.m);dwGren.splice(i,1)}
+  }
+  if(dwBoomT>0){dwBoomT-=dt;dwBoomL.intensity=Math.max(0,dwBoomT/.35*6)}
+}
+
+// ---------- kills ----------
+function dwOnKill(z,head){
+  dwStats.kills++;dwWaveKills++;
+  if(head){dwStats.heads++;dwWaveHeads++}
+  if(z.t===3){dwStats.bosses++;coins+=50}
+  dwStats.byType[z.t]=(dwStats.byType[z.t]||0)+1;
+  const gun=dwInGren?'Grenade':((GUNS[weapon]||MEL[weapon]||{}).name||'Unknown');
+  dwStats.byGun[gun]=(dwStats.byGun[gun]||0)+1;
+  if(time-dwLastKill<4)dwStreak++;else dwStreak=1;
+  dwLastKill=time;
+  dwRunStreak=Math.max(dwRunStreak,dwStreak);
+  dwStats.bestStreak=Math.max(dwStats.bestStreak,dwStreak);
+  const mult=1+Math.min(dwStreak,10)*.1;
+  if(dwStreak>1)score+=Math.round(10*(z.t+1)*(mult-1));
+  if(dwPerks.vamp)P.hp=Math.min(100,P.hp+3);
+  const kind=TYPE_NAMES[z.t]||'Walker';
+  if(z.t===3)feed('BOSS down! +50 coins','#ffd23a');
+  else if(dwStreak>=3)feed(kind+' down · streak x'+dwStreak+(head?' · HEADSHOT':''),'#fd3');
+  else feed(kind+' down'+(head?' · headshot':''),head?'#ffd23a':'#cfd8ea');
+  const chance=(dwPerks.lucky?.2:.1)*(dwMod.id==='blood'?2:1)*(z.t===3?5:1);
+  if(R()<chance)dwSpawnCrate(z.p);
+  if(z.t===3)dwGrenades++;
+  dwWriteJ(DW_STATS_KEY,dwStats);
+  dwAfterKill(z,head);
+  checkAch();
+}
+const _hurt10=hurt;
+hurt=function(z,dmg,dir,head){
+  if(z.dead)return;
+  const k0=kills;
+  const d=dmg*(dwPerks.heavy?1.25:1);
+  _hurt10(z,d,dir,head);
+  floatText(new V(z.p.x,z.p.y+1.5*z.s,z.p.z),(kills>k0?'✕ ':'')+Math.round(d)+(head?' HEAD':''),head?'#ffd23a':'#ffffff');
+  if(kills>k0)dwOnKill(z,head);
+};
+
+// ---------- player tick: damage tracking, medic regen, heartbeat ----------
+function dwPlayerTick(dt){
+  const drop=dwPrevHp-P.hp;
+  if(drop>.01){
+    dwLastHitT=time;
+    if(dwPerks.thick){P.hp+=drop*.2;dwWaveDmg+=drop*.8}
+    else dwWaveDmg+=drop;
+  }
+  dwPrevHp=P.hp;
+  if(dwPerks.medic&&P.alive&&time-dwLastHitT>4&&P.hp<100&&state==='play')P.hp=Math.min(100,P.hp+2*dt);
+  if(P.alive&&P.hp>0&&P.hp<30&&state==='play'){
+    dwHbT-=dt;
+    if(dwHbT<=0){dwHbT=.75;sfx(70,.14,'sine',.09)}
+  }else dwHbT=0;
+}
+
+// ---------- minimap (rotates with the player's view) ----------
+function dwDrawMap(){
+  const S=150,c0=75,RAD=68,k=RAD/ARENA,sy=Math.sin(yaw),cy=Math.cos(yaw);
+  const toMap=(wx,wz)=>{const dx=wx-P.p.x,dz=wz-P.p.z;const a=dx*cy-dz*sy,b=dx*sy+dz*cy;return [c0+a*k,c0-b*k]};
+  mapX.clearRect(0,0,S,S);
+  mapX.fillStyle='#07101ed9';mapX.beginPath();mapX.arc(c0,c0,RAD+4,0,TAU);mapX.fill();
+  mapX.save();mapX.beginPath();mapX.arc(c0,c0,RAD,0,TAU);mapX.clip();
+  mapX.fillStyle='#24331f';mapX.fillRect(0,0,S,S);
+  for(const o of obs){const [x,y]=toMap(o.x,o.z);mapX.fillStyle='#8a8f99';mapX.beginPath();mapX.arc(x,y,Math.max(2,o.r*k),0,TAU);mapX.fill()}
+  for(const c of dwCrates){const [x,y]=toMap(c.m.position.x,c.m.position.z);mapX.fillStyle=c.kind==='hp'?'#55ff77':'#ffdd33';mapX.fillRect(x-2,y-2,4,4)}
+  for(const z of zs){
+    if(z.dead)continue;
+    const [x,y]=toMap(z.p.x,z.p.z);
+    if(x<-5||x>S+5||y<-5||y>S+5)continue;
+    mapX.fillStyle=z.t===3?'#ff3b3b':'#e0604a';mapX.beginPath();mapX.arc(x,y,z.t===3?4:2,0,TAU);mapX.fill();
+  }
+  mapX.restore();
+  mapX.fillStyle='#fff';mapX.beginPath();mapX.moveTo(c0,c0-7);mapX.lineTo(c0-4,c0+4);mapX.lineTo(c0+4,c0+4);mapX.closePath();mapX.fill();
+}
+
+// ---------- HUD line ----------
+function dwHud(){
+  const streak=(time-dwLastKill<4)?dwStreak:0;
+  const perks=Object.keys(dwPerks).map(id=>(DW_PERKS.find(p=>p.id===id)||{}).name).filter(Boolean).join(', ')||'none';
+  hudX.innerHTML='Streak <span style="color:#ffd23a">x'+streak+'</span> &nbsp; Grenades <span style="color:#9f9">'+dwGrenades+'</span> [G]<br>Modifier: '+dwMod.name+'<br><small style="opacity:.85">Perks: '+perks+'</small>';
+}
+
+// ---------- perk screen between waves ----------
+function openPerks(){
+  state='perk';firing=false;rmb=false;
+  document.exitPointerLock&&document.exitPointerLock();
+  const clearSec=Math.max(0,time-dwWaveStart);
+  dwOnWaveClear();
+  if(dwWaveDmg<.5){dwStats.perfect++;dwWriteJ(DW_STATS_KEY,dwStats);checkAch()}
+  perkEl.querySelector('#dwpT').textContent='Wave '+wave+' cleared';
+  perkEl.querySelector('#dwpS').textContent=dwWaveKills+' kills · '+dwWaveHeads+' headshots · '+fmtSec(clearSec)+' · took '+Math.round(dwWaveDmg)+' damage';
+  if(dwChal)perkEl.querySelector('#dwpS').textContent+=' · '+(dwChal.done?'Challenge done':'Challenge missed')+': '+dwChal.text;
+  const box=perkEl.querySelector('#dwpC');box.innerHTML='';
+  for(const c of perkChoices(3)){
+    const b=document.createElement('button');b.className='dwc';
+    b.innerHTML='<b>'+c.name+'</b><small>'+c.desc+'</small>';
+    b.onclick=()=>choosePerk(c);
+    box.appendChild(b);
+  }
+  perkEl.style.display='flex';
+}
+function choosePerk(c){
+  c.apply();
+  perkEl.style.display='none';
+  dwGate=wave+1;
+  state='play';
+  toast(c.name+' applied',2000);
+  nextWave();
+}
+
+// ---------- wave flow ----------
+const _nextWave10=nextWave;
+nextWave=function(){
+  if(!mp.role&&wave>=1&&dwGate!==wave+1){openPerks();return}
+  _nextWave10();
+  dwWaveKills=0;dwWaveHeads=0;dwWaveDmg=0;dwWaveStart=time;
+  rollMod();
+  if(wave>dwStats.best){dwStats.best=wave;dwWriteJ(DW_STATS_KEY,dwStats)}
+  scene.fog.density=dwMod.id==='fog'?.06:.022;
+  scene.background.set(dwMod.id==='blood'?0x2a0808:0x0a0d14);
+  dwGrenades=2+(dwPerks.frag?2:0);
+  const msg=[];
+  if(dwMod.id!=='calm')msg.push('Modifier: '+dwMod.name+' · '+dwMod.desc);
+  if(bossPending)msg.push('A BOSS is coming!');
+  if(msg.length)toast('Wave '+wave+' · '+msg.join(' · '),3800);
+  checkAch();
+  if(!dwTutorialDone&&dwStats.runs===0&&wave===1){
+    dwTutorialDone=true;
+    const tips=['Left click to fire. Right click to aim down the sights.','Press G to throw a grenade. You get 2 per wave.','Walk over green or gold crates for health and ammo.','Clear a wave to pick one perk. Tab shows the controls.'];
+    tips.forEach((t,i)=>setTimeout(()=>{if(state==='play'||state==='perk')toast(t,2800)},300+i*3000));
+  }
+};
+const _spawnZ10=spawnZ;
+spawnZ=function(){
+  const before=zs.length;
+  _spawnZ10();
+  if(zs.length>before){
+    const z=zs[zs.length-1];
+    if(dwMod.id==='rush')z.sp*=1.25;
+    if(dwMod.id==='armor'){z.hp*=1.5;z.mhp*=1.5}
+  }
+};
+const _startReload10=startReload;
+startReload=function(){
+  const was=reloadT;
+  _startReload10();
+  if(dwPerks.quick&&reloadT>was){reloadT*=.7;reloadDur*=.7}
+};
+const _dropCoins10=dropCoins;
+dropCoins=function(z){
+  _dropCoins10(z);
+  if(dwPerks.scav)_dropCoins10(z);
+  if(dwMod.id==='blood')_dropCoins10(z);
+};
+
+// ---------- run lifecycle ----------
+const _reset10=reset;
+reset=function(){
+  for(const g of dwGren)scene.remove(g.m);dwGren.length=0;
+  for(const c of dwCrates)scene.remove(c.m);dwCrates.length=0;
+  for(const k in dwPerks)delete dwPerks[k];
+  dwGrenades=0;dwGate=0;dwStreak=0;dwRunStreak=0;dwLastKill=-99;dwPrevHp=100;dwLastHitT=-99;
+  dwWaveKills=0;dwWaveHeads=0;dwWaveDmg=0;dwWaveStart=time;dwRunStart=time;
+  dwBoomT=0;
+  _reset10();
+  dwBoomL.intensity=0;
+  scene.fog.density=.022;scene.background.set(0x0a0d14);
+};
+const _die10=die;
+die=function(){
+  const wasStory=story.on;
+  _die10();
+  if(wasStory)return;
+  dwStats.runs++;
+  dwStats.bestStreak=Math.max(dwStats.bestStreak,dwRunStreak);
+  dwStats.playSec+=Math.max(0,time-dwRunStart);
+  dwWriteJ(DW_STATS_KEY,dwStats);
+  checkAch();
+  $('msg').innerHTML+='<br><small>Best wave '+dwStats.best+' · Best streak '+dwStats.bestStreak+' · Achievements '+Object.keys(dwAch).length+'/'+DW_ACHS.length+'</small>';
+  dwPushHist();
+  $('msg').innerHTML+='<br><small>This run: wave '+wave+' · '+kills+' kills · best streak '+dwRunStreak+' · '+Object.keys(dwPerks).length+' perks</small>';
+};
+
+// ---------- per-frame hook ----------
+const _update10=update;
+update=function(dt){
+  _update10(dt);
+  if(state!=='play')return;
+  dwPlayerTick(dt);
+  dwUpdateGren(dt);
+  dwCollect(dt);
+  dwDrawMap();
+  dwHudT-=dt;
+  if(dwHudT<=0){dwHudT=.2;dwHud()}
+};
+
+// ---------- records and bestiary screen ----------
+function openRecords(){
+  const rows=[
+    ['Best wave',dwStats.best],['Total kills',dwStats.kills],['Headshots',dwStats.heads],
+    ['Best streak',dwStats.bestStreak],['Runs',dwStats.runs],['Crates collected',dwStats.crates],
+    ['Grenade kills',dwStats.grenadeKills],['Bosses defeated',dwStats.bosses],['Time survived',fmtSec(dwStats.playSec)]
+  ];
+  const types=TYPE_NAMES.map((n,i)=>'<tr><td>'+n+'</td><td>'+(dwStats.byType[i]||0)+'</td></tr>').join('');
+  const guns=Object.keys(dwStats.byGun).sort((a,b)=>dwStats.byGun[b]-dwStats.byGun[a]).slice(0,6).map(g=>'<tr><td>'+g+'</td><td>'+dwStats.byGun[g]+'</td></tr>').join('')||'<tr><td>none yet</td><td></td></tr>';
+  const achHTML=DW_ACHS.map(a=>'<div class="'+(dwAch[a.id]?'on':'')+'"><b>'+(dwAch[a.id]?'✔ ':'')+a.name+'</b>'+a.desc+'</div>').join('');
+  recEl.innerHTML='<h2>RECORDS</h2>'
+    +'<div style="display:flex;gap:24px;flex-wrap:wrap;justify-content:center;align-items:flex-start">'
+    +'<table class="dwTable">'+rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</table>'
+    +'<table class="dwTable"><tr><td><b>Zombie</b></td><td><b>Killed</b></td></tr>'+types+'</table>'
+    +'<table class="dwTable"><tr><td><b>Weapon</b></td><td><b>Kills</b></td></tr>'+guns+'</table>'
+    +'</div>'
+    +dwRecordsExtra()
+    +'<p>Achievements '+Object.keys(dwAch).length+'/'+DW_ACHS.length+'</p><div class="dwAch">'+achHTML+'</div>'
+    +'<button class="dwBtn" id="dwRecX">Close</button>';
+  recEl.style.display='flex';
+  recEl.querySelector('#dwRecX').onclick=()=>{recEl.style.display='none'};
+}
+const dwRecBtn=document.createElement('button');
+dwRecBtn.id='dwRecBtn';dwRecBtn.className='dwBtn';dwRecBtn.textContent='RECORDS';
+dwRecBtn.style.marginTop='6px';dwRecBtn.onclick=openRecords;
+$('ov').insertBefore(dwRecBtn,$('go'));
+
+// ---------- help overlay (Tab) and grenade key ----------
+function closeHelp(){
+  helpEl.style.display='none';
+  if(state==='help'){state='paused';$('msg').innerHTML='PAUSED';$('go').textContent='RESUME';$('ov').style.display='flex'}
+}
+helpEl.querySelector('#dwHelpX').onclick=closeHelp;
+addEventListener('keydown',e=>{
+  if(e.code==='Tab'){
+    e.preventDefault();
+    if(helpEl.style.display==='flex')closeHelp();
+    else if(state==='play'){
+      state='help';firing=false;rmb=false;
+      helpEl.style.display='flex';
+      document.exitPointerLock&&document.exitPointerLock();
+    }
+    return;
+  }
+  if(e.code==='KeyG'&&state==='play')dwThrow();
+});
+
+
+// ================= DEAD WAVE EXTENSION, PART 2: spitters, crawlers, supply drops, challenges, boss bar, radio, history =================
+
+// ---------- extra stats, history and achievements ----------
+const DW_HIST_KEY='xen_dw_hist';
+const dwHistArr=(()=>{try{const v=JSON.parse(localStorage.getItem(DW_HIST_KEY));return Array.isArray(v)?v:[]}catch(e){return []}})();
+function dwPushHist(){
+  dwHistArr.unshift({wave:wave,kills:kills,t:Math.round(Math.max(0,time-dwRunStart)),perks:Object.keys(dwPerks).length,date:new Date().toLocaleDateString()});
+  dwHistArr.length=Math.min(dwHistArr.length,8);
+  try{localStorage.setItem(DW_HIST_KEY,JSON.stringify(dwHistArr))}catch(e){}
+}
+DW_ACHS.push(
+  {id:'streak10',name:'Unstoppable',desc:'Reach a 10-kill streak',ok:s=>s.bestStreak>=10},
+  {id:'arsenal',name:'Arsenal',desc:'Kill with 3 different weapons',ok:s=>Object.keys(s.byGun).filter(k=>k!=='Grenade').length>=3},
+  {id:'crawler',name:'Crawler Hunter',desc:'Kill 10 crawlers',ok:s=>(s.crawlers||0)>=10},
+  {id:'spitter',name:'Acid Rain',desc:'Kill 5 spitters',ok:s=>(s.spitters||0)>=5},
+  {id:'challenger',name:'Overachiever',desc:'Complete 3 wave challenges',ok:s=>(s.challenges||0)>=3},
+  {id:'shopper',name:'Shopaholic',desc:'Buy 5 grenades',ok:s=>(s.bought||0)>=5},
+  {id:'airmail',name:'Air Mail',desc:'Loot 2 supply drops',ok:s=>(s.drops||0)>=2},
+  {id:'fogsight',name:'Blind Faith',desc:'Clear a wave in heavy fog',ok:s=>(s.fogClears||0)>=1},
+  {id:'veteran',name:'Veteran',desc:'Finish 10 runs',ok:s=>s.runs>=10},
+  {id:'bossbreak',name:'Boss Breaker',desc:'Defeat 3 bosses',ok:s=>s.bosses>=3},
+  {id:'shots500',name:'Trigger Happy',desc:'Fire 500 shots',ok:s=>(s.shots||0)>=500}
+);
+
+// ---------- wave challenges (a secondary goal each wave; finishing it pays 40 coins) ----------
+const DW_CHALLENGES=[
+  {id:'heads',text:'Land 3 headshots',goal:3,prog:()=>dwWaveHeads},
+  {id:'kills',text:'Get 15 kills',goal:15,prog:()=>dwWaveKills},
+  {id:'streak',text:'Reach a 4-kill streak',goal:4,prog:()=>dwWaveStreakMax},
+  {id:'nodmg',text:'Take no damage this wave',goal:1,prog:()=>(dwWaveDmg<1?1:0),final:true}
+];
+let dwChal=null,dwWaveStreakMax=0;
+function dwPickChallenge(){
+  dwChal=Object.assign({done:false},DW_CHALLENGES[Math.floor(R()*DW_CHALLENGES.length)]);
+  dwWaveStreakMax=0;
+}
+function dwCompleteChal(){
+  dwChal.done=true;
+  coins+=40;
+  dwStats.challenges=(dwStats.challenges||0)+1;
+  dwWriteJ(DW_STATS_KEY,dwStats);
+  toast('Challenge complete: '+dwChal.text+' · +40 coins',3000);
+  feed('Challenge complete · +40 coins','#ffd23a');
+  sfx(880,.15,'triangle',.05);
+  checkAch();
+}
+function dwChalTick(){
+  if(!dwChal||dwChal.done||dwChal.final)return;
+  if(dwChal.prog()>=dwChal.goal)dwCompleteChal();
+}
+function dwOnWaveClear(){
+  if(dwChal&&!dwChal.done&&dwChal.final&&dwChal.prog()>=dwChal.goal)dwCompleteChal();
+  dwStats.clears=(dwStats.clears||0)+1;
+  if(dwMod.id==='fog')dwStats.fogClears=(dwStats.fogClears||0)+1;
+  dwWriteJ(DW_STATS_KEY,dwStats);
+  checkAch();
+}
+// called from dwOnKill for every kill
+function dwAfterKill(z,head){
+  dwWaveStreakMax=Math.max(dwWaveStreakMax,dwStreak);
+  if(z.crawler)dwStats.crawlers=(dwStats.crawlers||0)+1;
+  if(z.spitter)dwStats.spitters=(dwStats.spitters||0)+1;
+  if(dwStreak===5||dwStreak===10){
+    [523,659,784,1046].forEach((f,i)=>setTimeout(()=>sfx(f,.12,'triangle',.05),i*90));
+  }
+  dwChalTick();
+  checkAch();
+}
+
+// ---------- extra zombies: crawlers (fast and small) and spitters (ranged acid) ----------
+const _spawnZ11=spawnZ;
+spawnZ=function(){
+  const before=zs.length;
+  _spawnZ11();
+  if(zs.length<=before)return;
+  const z=zs[zs.length-1];
+  if(z.t===3)return;
+  if(wave>=2&&R()<.18){
+    z.crawler=true;
+    z.o.g.scale.multiplyScalar(.6);
+    z.s*=.6;z.r*=.6;z.sp*=2.1;z.hp*=.45;z.mhp*=.45;z.dmg*=.7;
+    z.mats.forEach(m=>m.color.setHSL(.12,.55,.42));
+  }else if(wave>=4&&R()<.14){
+    z.spitter=true;
+    z.spitCd=2+R()*1.5;
+    z.mats.forEach(m=>m.color.setHSL(.33,.6,.4));
+  }
+};
+const DW_ACID_G=new THREE.SphereGeometry(.2,8,6),DW_ACID_M=new THREE.MeshBasicMaterial({color:0x9dff3a});
+let dwAcid=[];
+function dwFireAcid(z){
+  const m=new THREE.Mesh(DW_ACID_G,DW_ACID_M);
+  m.position.set(z.p.x,1.5*z.s,z.p.z);
+  scene.add(m);
+  const tx=P.p.x,tz=P.p.z,ty=1.2;
+  const dx=tx-z.p.x,dy=ty-1.5*z.s,dz=tz-z.p.z,d=Math.hypot(dx,dy,dz)||1,sp=11;
+  dwAcid.push({m,v:new V(dx/d*sp,dy/d*sp+1.5,dz/d*sp),life:4});
+  sfx(420,.12,'sawtooth',.04,260);
+}
+function dwUpdateSpitters(dt){
+  for(const z of zs){
+    if(!z.spitter||z.dead||z.rise>0)continue;
+    const d=Math.hypot(z.p.x-P.p.x,z.p.z-P.p.z);
+    if(d>18||d<2.5||!P.alive)continue;
+    z.spitCd-=dt;
+    if(z.spitCd<=0){z.spitCd=2.2+R()*1.6;dwFireAcid(z)}
+  }
+  for(let i=dwAcid.length-1;i>=0;i--){
+    const a=dwAcid[i];
+    a.life-=dt;
+    a.v.y-=G*.45*dt;
+    a.m.position.addScaledVector(a.v,dt);
+    const hd=Math.hypot(a.m.position.x-P.p.x,a.m.position.z-P.p.z);
+    const hitP=P.alive&&hd<.9&&a.m.position.y<2.1&&a.m.position.y>0;
+    if(hitP&&P.inv<=0){
+      P.hp-=12;
+      vig=1;shake=Math.max(shake,.25);
+      sfx(120,.18,'sawtooth',.08);
+      scene.remove(a.m);dwAcid.splice(i,1);
+    }else if(hitP||a.life<=0||a.m.position.y<.02){
+      scene.remove(a.m);dwAcid.splice(i,1);
+    }
+  }
+}
+
+// ---------- supply drops: a parachute crate falls from the sky mid-wave ----------
+const DW_DROP_BOX=new THREE.BoxGeometry(1.2,.9,1.2);
+const DW_DROP_MAT=new THREE.MeshLambertMaterial({color:0xc2d4ff,emissive:0x1a2a55});
+const DW_CHUTE_G=new THREE.ConeGeometry(2.2,1.6,10,1,true);
+const DW_CHUTE_M=new THREE.MeshLambertMaterial({color:0xe85d5d,side:THREE.DoubleSide});
+let dwDropT=40+R()*10,dwDrop=null;
+function dwStartDrop(){
+  const a=R()*TAU,d=14+R()*18;
+  const m=new THREE.Mesh(DW_DROP_BOX,DW_DROP_MAT);
+  const chute=new THREE.Mesh(DW_CHUTE_G,DW_CHUTE_M);
+  chute.position.y=1.9;m.add(chute);
+  m.position.set(Math.cos(a)*d,40,Math.sin(a)*d);
+  m.castShadow=true;scene.add(m);
+  dwDrop={m,x:m.position.x,z:m.position.z,y:40};
+  toast('Supply drop incoming. Watch the sky.',3200);
+  feed('Supply drop incoming','#7ef0ff');
+}
+function dwUpdateDrop(dt){
+  if(!dwDrop){
+    if(state==='play'&&!story.on&&!mp.role){
+      dwDropT-=dt;
+      if(dwDropT<=0){dwStartDrop();dwDropT=40+R()*15}
+    }
+    return;
+  }
+  dwDrop.y=Math.max(.5,dwDrop.y-dt*(dwDrop.y>6?5:1.6));
+  dwDrop.m.position.y=dwDrop.y;
+  dwDrop.m.rotation.y+=dt*.6;
+  if(dwDrop.y<=.5){
+    for(let i=0;i<3;i++)dwSpawnCrate(new V(dwDrop.x+(R()-.5)*3,0,dwDrop.z+(R()-.5)*3));
+    dwGrenades+=1;
+    dwStats.drops=(dwStats.drops||0)+1;
+    dwWriteJ(DW_STATS_KEY,dwStats);
+    scene.remove(dwDrop.m);dwDrop=null;
+    feed('Supply drop landed: 3 crates and a grenade','#7ef0ff');
+    sfx(500,.3,'sine',.07,300);
+    checkAch();
+  }
+}
+
+// ---------- boss health bar and intro ----------
+const dwBossBar=document.createElement('div');
+dwBossBar.id='dwBossBar';
+dwBossBar.style.cssText='position:fixed;left:50%;top:118px;transform:translateX(-50%);width:360px;max-width:80vw;display:none;font:800 12px system-ui;color:#ffd6d6;text-align:center;text-shadow:0 0 6px #000;pointer-events:none';
+dwBossBar.innerHTML='<div style="font-size:13px;letter-spacing:.1em">BOSS</div><div style="height:10px;background:#0008;border:1px solid #ff8080aa"><i id="dwBossFill" style="display:block;height:100%;width:100%;background:#e33"></i></div>';
+document.body.appendChild(dwBossBar);
+function dwBossTick(){
+  const b=zs.find(z=>z.t===3&&!z.dead);
+  if(!b){dwBossBar.style.display='none';return}
+  dwBossBar.style.display='block';
+  dwBossBar.querySelector('#dwBossFill').style.width=Math.max(0,b.hp/b.mhp*100)+'%';
+}
+function dwBossIntro(){
+  vig=1;
+  shake=Math.max(shake,.5);
+  sfx(60,1.2,'sawtooth',.12,40);
+  toast('BOSS WAVE. Stay on your feet.',3600);
+}
+
+// ---------- radio chatter from command (flavour lines in the kill feed) ----------
+const DW_RADIO=[
+  'COMMAND: Perimeter is holding. Keep the gates shut.',
+  'COMMAND: Reactor 7 is still venting. Keep clear of the stacks.',
+  'COMMAND: Two survivors on the roof. Move them if you get the chance.',
+  'COMMAND: Ammo drop authorised. Stay alive for the next one.',
+  'COMMAND: Those things are learning to climb the fences.',
+  'COMMAND: Keep your grenades for the big ones.',
+  'SURVIVOR: Is anyone still out there? Please answer.',
+  'SURVIVOR: The generator in the east yard is still humming.',
+  'SURVIVOR: We counted forty of them by the loading bay.',
+  'SURVIVOR: Do not trust the lights in the north wing.',
+  'SURVIVOR: The radio tower is down. We are on backup batteries.',
+  'SCIENTIST: The spitters are infected with the old strain. They can aim.',
+  'SCIENTIST: The brutes are slow to turn. Take advantage of that.',
+  'SCIENTIST: Crawlers respond to noise. Keep quiet if you can.',
+  'SCIENTIST: The virus spreads through bites and the acid. Avoid both.',
+  'PILOT: Visibility over the lot is poor. Keep your head on a swivel.',
+  'PILOT: We see movement near the water tower. A lot of movement.',
+  'PILOT: Fuel is low. This is our last pass.',
+  'MEDIC: Field dressings are in the blue crates. Grab them when you can.',
+  'MEDIC: Do not wait to bleed out. Find a crate.',
+  'UNKNOWN: They are walking in step. Someone is leading them.',
+  'UNKNOWN: Did you hear that? Something is breathing in the vents.',
+  'UNKNOWN: The boss is coming. Feel the ground shake.',
+  'TECH: The lockdown is holding. Doors will reseal after each wave.',
+  'TECH: Recalibrating the minimap. Sorry about the static.',
+  'TECH: Power is at sixty percent. Please stop running the fans.'
+];
+function dwRadio(){
+  if(R()<.6)feed(DW_RADIO[Math.floor(R()*DW_RADIO.length)],'#8fb4e8');
+}
+
+// ---------- modifiers added in part 2 ----------
+DW_MODS.push(
+  {id:'swarm',name:'Swarm',desc:'Half again as many zombies this wave.',w:1},
+  {id:'storm',name:'Storm',desc:'Lightning flashes light up the lot.',w:1}
+);
+const DW_DAILY_MOD=DW_MODS[1+((new Date().getDate()+new Date().getMonth()*3)%4)];
+
+// ---------- records helpers ----------
+function dwRecordsExtra(){
+  const shots=dwStats.shots||0;
+  const ratio=shots?Math.round(dwStats.kills/shots*100):0;
+  const rows=[
+    ['Shots fired',shots],['Kills per shot',ratio+'%'],['Crawlers killed',dwStats.crawlers||0],
+    ['Spitters killed',dwStats.spitters||0],['Supply drops looted',dwStats.drops||0],
+    ['Wave challenges done',dwStats.challenges||0],['Items bought',dwStats.bought||0]
+  ];
+  const hist=dwHistArr.length
+    ?'<table class="dwTable"><tr><td><b>Recent run</b></td><td><b>Wave · kills · time</b></td></tr>'+dwHistArr.map(h=>'<tr><td>'+h.date+' · '+h.perks+' perks</td><td>'+h.wave+' · '+h.kills+' · '+fmtSec(h.t)+'</td></tr>').join('')+'</table>'
+    :'<p>No runs saved yet.</p>';
+  return '<div style="display:flex;gap:24px;flex-wrap:wrap;justify-content:center;align-items:flex-start;margin-top:4px"><table class="dwTable">'+rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</table>'+hist+'</div>';
+}
+
+// ---------- HUD extras (challenge line and shop hint) ----------
+const _dwHud11=dwHud;
+dwHud=function(){
+  _dwHud11();
+  const c=!dwChal?'':dwChal.done?'Challenge complete':'Challenge: '+dwChal.text+' ('+Math.min(dwChal.prog(),dwChal.goal)+'/'+dwChal.goal+')';
+  hudX.insertAdjacentHTML('beforeend','<br><small style="opacity:.85">'+c+' · Y: grenade 60 coins · M: map</small>');
+  dwBossTick();
+};
+
+// ---------- extra wave flow: swarm, storm, boss intro, challenge, radio ----------
+const _nextWave12=nextWave;
+nextWave=function(){
+  const was=wave;
+  _nextWave12();
+  if(wave<=was)return;
+  if(dwMod.id==='swarm')toSpawn=Math.round(toSpawn*1.5);
+  dwPickChallenge();
+  if(bossPending)dwBossIntro();
+  if(wave>1)setTimeout(()=>{if(state==='play')dwRadio()},1200);
+};
+
+// ---------- spitters, drops and storm lightning run every frame during play ----------
+const _update11=update;
+update=function(dt){
+  _update11(dt);
+  if(state!=='play')return;
+  dwUpdateSpitters(dt);
+  dwUpdateDrop(dt);
+  if(dwMod.id==='storm'&&R()<dt*.25){
+    scene.background.set(0x5a6a8a);
+    setTimeout(()=>{scene.background.set(0x0a0d14)},90);
+    sfx(40,.35,'sawtooth',.1);
+  }
+};
+
+// ---------- run lifecycle additions ----------
+const _reset11=reset;
+reset=function(){
+  if(dwDrop){scene.remove(dwDrop.m);dwDrop=null}
+  for(const a of dwAcid)scene.remove(a.m);
+  dwAcid=[];
+  dwDropT=40+R()*10;
+  dwChal=null;dwWaveStreakMax=0;
+  _reset11();
+};
+
+// ---------- keys: Y buys a grenade, M toggles the minimap ----------
+addEventListener('keydown',e=>{
+  if(state!=='play')return;
+  if(e.code==='KeyY'){
+    if(coins>=60&&dwGrenades<9){
+      coins-=60;dwGrenades++;
+      dwStats.bought=(dwStats.bought||0)+1;
+      dwWriteJ(DW_STATS_KEY,dwStats);
+      feed('Bought a grenade for 60 coins','#9f9');
+      sfx(700,.1,'sine',.05);
+      checkAch();
+    }else{
+      sfx(150,.15);
+      feed(coins<60?'You need 60 coins for a grenade':'Grenade limit reached (9)','#f88');
+    }
+  }
+  if(e.code==='KeyM')dwToggleMap();
+});
+
+// ---------- shots fired, for the records screen and the trigger-happy achievement ----------
+const _shoot11=shoot;
+shoot=function(g){
+  _shoot11(g);
+  dwStats.shots=(dwStats.shots||0)+1;
+};
+
+// ---------- menu hint about today's modifier ----------
+$('msg').innerHTML+='<br><small>Today\'s modifier: '+DW_DAILY_MOD.name+' · '+DW_DAILY_MOD.desc+'</small>';
+
+// ================= DEAD WAVE EXTENSION, PART 3: weapon mastery, top scores, one-time tips, toast queue, sound cues =================
+
+// ---------- weapon mastery: more kills with one gun raise its rank, and each rank adds damage with that gun ----------
+const DW_MASTERY=[[25,'Bronze'],[100,'Silver'],[300,'Gold']];
+const dwMastLvl={};
+function dwGunKey(){return dwInGren?'Grenade':((GUNS[weapon]||MEL[weapon]||{}).name||'Unknown')}
+function dwMasteryLevel(gun){
+  const k=(dwStats.byGun&&dwStats.byGun[gun])||0;
+  let lvl=0;
+  for(const m of DW_MASTERY)if(k>=m[0])lvl++;
+  return lvl;
+}
+function dwMasteryTitle(gun){const l=dwMasteryLevel(gun);return l?DW_MASTERY[l-1][1]:'Unranked'}
+function dwCheckMastery(){
+  const gun=dwGunKey();
+  const now=dwMasteryLevel(gun);
+  if(now>(dwMastLvl[gun]||0)){
+    dwMastLvl[gun]=now;
+    toast('Mastery: '+gun+' is now '+DW_MASTERY[now-1][1]+' (+'+(5*now)+'% damage)',3000);
+    feed(gun+' mastery: '+DW_MASTERY[now-1][1],'#ffd23a');
+  }
+}
+DW_ACHS.push(
+  {id:'gunsmith',name:'Gunsmith',desc:'Reach Gold mastery with a gun',ok:s=>Object.keys(s.byGun||{}).some(k=>k!=='Grenade'&&(s.byGun[k]||0)>=300)},
+  {id:'chief',name:'Chief Medic',desc:'Hold 4 perks in a single run',ok:s=>(s.maxPerks||0)>=4}
+);
+const _hurt12=hurt;
+hurt=function(z,dmg,dir,head){
+  _hurt12(z,dmg*(1+.05*dwMasteryLevel(dwGunKey())),dir,head);
+};
+const _dwAfterKill13=dwAfterKill;
+dwAfterKill=function(z,head){
+  _dwAfterKill13(z,head);
+  dwCheckMastery();
+};
+const _dwRecordsExtra13=dwRecordsExtra;
+dwRecordsExtra=function(){return _dwRecordsExtra13()+dwMasteryTable()+dwTopTable()};
+function dwMasteryTable(){
+  const guns=Object.keys(dwStats.byGun||{}).filter(g=>g!=='Grenade').sort((a,b)=>dwStats.byGun[b]-dwStats.byGun[a]);
+  if(!guns.length)return '';
+  const rows=guns.map(g=>'<tr><td>'+g+'</td><td>'+dwMasteryTitle(g)+' · '+dwStats.byGun[g]+' kills</td></tr>').join('');
+  return '<table class="dwTable" style="margin-top:8px"><tr><td><b>Mastery</b></td><td><b>Rank · kills</b></td></tr>'+rows+'</table>';
+}
+
+// ---------- top scores (best five runs by score) ----------
+const DW_TOP_KEY='xen_dw_top';
+const dwTop=(()=>{try{const v=JSON.parse(localStorage.getItem(DW_TOP_KEY));return Array.isArray(v)?v:[]}catch(e){return []}})();
+function dwRecordScore(){
+  if(score<=0)return;
+  dwTop.push({score:score,wave:wave,date:new Date().toLocaleDateString()});
+  dwTop.sort((a,b)=>b.score-a.score);
+  dwTop.length=Math.min(dwTop.length,5);
+  try{localStorage.setItem(DW_TOP_KEY,JSON.stringify(dwTop))}catch(e){}
+}
+function dwTopTable(){
+  if(!dwTop.length)return '';
+  const rows=dwTop.map((t,i)=>'<tr><td>#'+(i+1)+' · '+t.date+'</td><td>'+t.score+' pts · wave '+t.wave+'</td></tr>').join('');
+  return '<table class="dwTable" style="margin-top:8px"><tr><td><b>Top scores</b></td><td><b>Score</b></td></tr>'+rows+'</table>';
+}
+const _die13=die;
+die=function(){
+  const wasStory=story.on;
+  _die13();
+  if(!wasStory){
+    dwStats.maxPerks=Math.max(dwStats.maxPerks||0,Object.keys(dwPerks).length);
+    dwWriteJ(DW_STATS_KEY,dwStats);
+    dwRecordScore();
+    checkAch();
+  }
+};
+
+// ---------- toast queue: messages wait their turn instead of overwriting each other ----------
+const _toast13=toast;
+const dwToastQ=[];
+let dwToastBusy=false;
+function dwDrainToast(){
+  const item=dwToastQ.shift();
+  if(!item){dwToastBusy=false;return}
+  dwToastBusy=true;
+  const ms=item[1]||2600;
+  _toast13(item[0],ms);
+  if(/^Achievement/.test(item[0]))sfx(880,.2,'triangle',.05);
+  setTimeout(dwDrainToast,ms+350);
+}
+toast=function(t,ms){
+  dwToastQ.push([t,ms]);
+  if(!dwToastBusy)dwDrainToast();
+};
+
+// ---------- one-time tips, shown once per browser ----------
+const DW_HINT_KEY='xen_dw_hints';
+const dwHints=(()=>{try{const v=JSON.parse(localStorage.getItem(DW_HINT_KEY));return v&&typeof v==='object'?v:{}}catch(e){return {}}})();
+function hintOnce(id,text){
+  if(dwHints[id])return;
+  dwHints[id]=true;
+  try{localStorage.setItem(DW_HINT_KEY,JSON.stringify(dwHints))}catch(e){}
+  feed('Tip: '+text,'#a7d8ff');
+}
+const _spawnZ13=spawnZ;
+spawnZ=function(){
+  const before=zs.length;
+  _spawnZ13();
+  if(zs.length<=before)return;
+  const z=zs[zs.length-1];
+  if(z.spitter)hintOnce('spitter','Spitters shoot acid from range. Close the distance or break their line of sight.');
+  if(z.crawler)hintOnce('crawler','Crawlers are small and fast. One headshot ends them.');
+  if(z.t===3)hintOnce('boss','Bosses drop coins and a grenade. Aim for the head to do extra damage.');
+};
+const _dwStartDrop13=dwStartDrop;
+dwStartDrop=function(){
+  _dwStartDrop13();
+  hintOnce('drop','Supply drops land on the arena. Get to the crates before the zombies do.');
+};
+const _dwThrow13=dwThrow;
+dwThrow=function(){
+  const had=dwGrenades;
+  _dwThrow13();
+  if(dwGrenades<had)hintOnce('nade','Grenades bounce once or twice before they blow. Throw them into the crowd.');
+};
+const _openPerks13=openPerks;
+openPerks=function(){
+  _openPerks13();
+  hintOnce('perk','Perks stack. Pick the ones that match how you fight.');
+};
+const _update13=update;
+update=function(dt){
+  _update13(dt);
+  if(state==='play'&&P.alive&&P.hp<30)hintOnce('lowhp','Field medics are in the green crates. Health regenerates only with the Field Medic perk.');
+};
+
+// ---------- sound cues: a horn at the start of each wave and a jingle when a perk is picked ----------
+const _nextWave13=nextWave;
+nextWave=function(){
+  const was=wave;
+  _nextWave13();
+  if(wave>was&&state==='play'){
+    sfx(220,.5,'sawtooth',.06,330);
+    setTimeout(()=>sfx(330,.6,'sawtooth',.06,440),300);
+  }
+};
+const _choosePerk13=choosePerk;
+choosePerk=function(c){
+  _choosePerk13(c);
+  sfx(660,.12,'triangle',.06);
+  setTimeout(()=>sfx(990,.18,'triangle',.06),110);
+};
+
+// ---------- reset clears the per-run mastery cache ----------
+const _reset13=reset;
+reset=function(){
+  for(const k in dwMastLvl)delete dwMastLvl[k];
+  _reset13();
+};
+
+// ================= DEAD WAVE EXTENSION, PART 4: options panel (sensitivity, damage numbers, minimap, tips, records reset) =================
+const DW_OPT_KEY='xen_dw_opts';
+const dwOpts=Object.assign({sens:1,nums:true,map:true},(()=>{try{const v=JSON.parse(localStorage.getItem(DW_OPT_KEY));return v&&typeof v==='object'?v:{}}catch(e){return {}}})());
+function dwSens(){return clamp(+dwOpts.sens||1,.3,2.5)}
+function dwSaveOpts(){try{localStorage.setItem(DW_OPT_KEY,JSON.stringify(dwOpts))}catch(e){}}
+
+const dwOptBtn=document.createElement('button');
+dwOptBtn.className='dwBtn';dwOptBtn.style.marginTop='6px';dwOptBtn.textContent='OPTIONS';
+const dwOptPanel=document.createElement('div');
+dwOptPanel.id='dwOpts';
+dwOptPanel.style.cssText='display:none;flex-direction:column;gap:10px;align-items:center;margin-top:8px;font:14px system-ui;color:#dfe8f5';
+const dwSensRow=document.createElement('label');
+dwSensRow.style.cssText='display:flex;gap:10px;align-items:center';
+dwSensRow.innerHTML='Mouse sensitivity <input type="range" min="0.3" max="2.5" step="0.1" id="dwSensIn" style="width:180px"> <span id="dwSensOut"></span>';
+const dwNumsBtn=document.createElement('button');dwNumsBtn.className='dwBtn';
+const dwMapBtn=document.createElement('button');dwMapBtn.className='dwBtn';
+const dwTipsBtn=document.createElement('button');dwTipsBtn.className='dwBtn';dwTipsBtn.textContent='Show all tips again';
+const dwResetBtn=document.createElement('button');dwResetBtn.className='dwBtn';dwResetBtn.textContent='Erase all records';
+dwOptPanel.appendChild(dwSensRow);
+dwOptPanel.appendChild(dwNumsBtn);
+dwOptPanel.appendChild(dwMapBtn);
+dwOptPanel.appendChild(dwTipsBtn);
+dwOptPanel.appendChild(dwResetBtn);
+$('ov').insertBefore(dwOptBtn,$('go'));
+$('ov').insertBefore(dwOptPanel,$('go'));
+
+const dwSensIn=dwSensRow.querySelector('#dwSensIn');
+const dwSensOut=dwSensRow.querySelector('#dwSensOut');
+function dwApplyOpts(){
+  dwSensIn.value=dwSens();
+  dwSensOut.textContent=dwSens().toFixed(1)+'x';
+  dwNumsBtn.textContent='Damage numbers: '+(dwOpts.nums?'on':'off');
+  dwMapBtn.textContent='Minimap: '+(dwOpts.map?'on':'off');
+  mapC.style.display=dwOpts.map?'block':'none';
+}
+function dwToggleMap(){dwOpts.map=!dwOpts.map;dwSaveOpts();dwApplyOpts()}
+dwSensIn.oninput=()=>{dwOpts.sens=+dwSensIn.value;dwSaveOpts();dwApplyOpts()};
+dwNumsBtn.onclick=()=>{dwOpts.nums=!dwOpts.nums;dwSaveOpts();dwApplyOpts()};
+dwMapBtn.onclick=dwToggleMap;
+dwOptBtn.onclick=()=>{
+  const open=dwOptPanel.style.display==='flex';
+  dwOptPanel.style.display=open?'none':'flex';
+  dwOptBtn.textContent=open?'OPTIONS':'CLOSE OPTIONS';
+};
+dwTipsBtn.onclick=()=>{
+  for(const k in dwHints)delete dwHints[k];
+  try{localStorage.removeItem(DW_HINT_KEY)}catch(e){}
+  toast('Tips reset. You will see them again.',2400);
+};
+dwResetBtn.onclick=()=>{
+  if(!confirm('Erase all Dead Wave records, achievements, top scores and tips?'))return;
+  Object.assign(dwStats,{best:0,kills:0,heads:0,runs:0,bestStreak:0,crates:0,grenadeKills:0,playSec:0,perfect:0,bosses:0,byGun:{},byType:{0:0,1:0,2:0,3:0},shots:0,crawlers:0,spitters:0,drops:0,challenges:0,bought:0,fogClears:0,clears:0,maxPerks:0});
+  for(const k in dwAch)delete dwAch[k];
+  dwTop.length=0;
+  dwHistArr.length=0;
+  for(const k in dwHints)delete dwHints[k];
+  for(const k of [DW_STATS_KEY,DW_ACH_KEY,DW_TOP_KEY,DW_HIST_KEY,DW_HINT_KEY]){try{localStorage.removeItem(k)}catch(e){}}
+  toast('Records erased',2200);
+};
+dwApplyOpts();
+
+// damage numbers can be switched off
+const _floatText14=floatText;
+floatText=function(p,t,c){if(dwOpts.nums)_floatText14(p,t,c)};
+
+})();
 (function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
 if(state==='play')update(dt);else if(state==='cut')cutTick(dt);else if(state==='menu'){time+=dt;cam.position.set(Math.cos(time*.2)*30,12,Math.sin(time*.2)*30);cam.lookAt(0,2,0)}
 renderer.clear();renderer.render(scene,cam);if(state!=='menu'){renderer.clearDepth();renderer.render(vScene,vCam)}})(last);
