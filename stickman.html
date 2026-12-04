@@ -44,14 +44,22 @@ canvas{display:block}
 <div class="hud" id="wave">Wave 0</div>
 <div class="hud" id="score"></div>
 <div class="hud" id="msg"></div>
-<div class="hud" id="hint">Move: Arrows / WASD · Jump: Up / W · Attack: Space or click · Pause: P · Skip wave: N · Mega skip: K</div>
-<div class="btns"><div class="btn" id="bShop">Shop</div><div class="btn" id="bSwords">Swords</div><div class="btn" id="bModes">Modes</div></div>
+<div class="hud" id="combo" style="left:50%;top:150px;transform:translateX(-50%);font:900 28px Impact,Arial;color:#ffd23a;text-shadow:0 0 10px #ff9800;white-space:nowrap"></div>
+<div class="hud" id="dash" style="left:12px;bottom:40px;font-size:14px"></div>
+<div class="hud" id="pwr" style="left:50%;bottom:44px;transform:translateX(-50%);font-size:15px;color:#9ef;white-space:nowrap"></div>
+<div class="hud" id="obj" style="right:12px;top:128px;font-size:13px;text-align:right;max-width:320px;color:#ffe9a8"></div>
+<div class="hud" id="rank" style="right:12px;top:104px;text-align:right;font-size:14px;color:#c5e1a5;text-shadow:2px 2px 4px #000"></div>
+<div class="hud" id="fore" style="left:50%;top:58px;transform:translateX(-50%);font-size:13px;opacity:.9;white-space:nowrap;text-shadow:2px 2px 4px #000"></div>
+<div class="hud" id="weather" style="right:12px;top:162px;font-size:13px;opacity:.85;text-align:right"></div>
+<div class="hud" id="hint">Move: Arrows / WASD · Jump: Up / W · Attack: Space or click · Dash: Shift · Pause: P · Skip wave: N · Mega skip: K</div>
+<div class="btns"><div class="btn" id="bShop">Shop</div><div class="btn" id="bSwords">Swords</div><div class="btn" id="bModes">Modes</div><div class="btn" id="bTroph">Trophies</div><div class="btn" id="bSet">Records</div><div class="btn" id="bCodex">Codex</div></div>
 
 <div class="overlay on" id="modesOv"><div class="box">
   <h2>STICKMAN WARS</h2>
   <p>Survive the waves. Every 50 waves a boss arrives.</p>
   <button class="opt" data-mode="easy">Easy: half damage taken, double coins, cheap shop</button>
   <button class="opt" data-mode="normal">Normal: the classic run</button>
+  <button class="opt" data-mode="gauntlet">Gauntlet: 1.5x damage taken, double coins, elite waves</button>
   <button class="opt" data-mode="hard">Hardcore: double damage taken, double prices, 200 max HP</button>
   <p class="note">Picking a mode starts a fresh run.</p>
 </div></div>
@@ -59,7 +67,7 @@ canvas{display:block}
 <div class="overlay" id="shopOv"><div class="box">
   <h2>Shop</h2>
   <p class="note" id="shopCoins" style="margin:0 0 10px"></p>
-  <div class="tabs"><div class="tab on" data-tab="sw">Swords</div><div class="tab" data-tab="ar">Armor</div><div class="tab" data-tab="hp">Health</div></div>
+  <div class="tabs"><div class="tab on" data-tab="sw">Swords</div><div class="tab" data-tab="ar">Armor</div><div class="tab" data-tab="hp">Health</div><div class="tab" data-tab="sk">Skins</div></div>
   <div id="shopList"></div>
   <button class="opt" id="shopClose" style="text-align:center">Close</button>
 </div></div>
@@ -69,6 +77,13 @@ canvas{display:block}
   <div id="swList"></div>
   <button class="opt" id="swClose" style="text-align:center">Close</button>
 </div></div>
+
+<div class="overlay" id="trOv"><div class="box"><h2>Trophies &amp; Missions</h2><div id="trBody" style="text-align:left"></div><button class="opt" id="trClose" style="text-align:center">Close</button></div></div>
+<div class="overlay" id="setOv"><div class="box"><h2>Records &amp; Settings</h2><div id="setBody" style="text-align:left"></div><button class="opt" id="setClose" style="text-align:center">Close</button></div></div>
+
+<div class="overlay" id="tutOv"><div class="box"><h2>How to play</h2><p>Stand your ground. Enemies come from both sides.</p><p><b>Move</b> Arrows / WASD · <b>Jump</b> Up / W<br><b>Attack</b> Space or click · <b>Dash</b> Shift<br><b>Pause</b> P · <b>Music</b> M · <b>Trophies</b> T</p><p class="note">Jump over boss slams and arrows. Kill enemies quickly for combo bonuses.</p><button class="opt" id="tutOk" style="text-align:center">Got it</button></div></div>
+
+<div class="overlay" id="codexOv"><div class="box"><h2>Codex</h2><div id="codexBody" style="text-align:left"></div><button class="opt" id="codexClose" style="text-align:center">Close</button></div></div>
 
 <div class="overlay" id="goOv"><div class="box">
   <h2>You Died</h2>
@@ -143,7 +158,7 @@ const TYPES={
 /* ================= STATE ================= */
 const best0=(()=>{try{return +localStorage.getItem('stickman_best')||0}catch(e){return 0}})();
 const S={mode:'normal',phase:'idle',coins:0,wave:0,hp:100,maxHp:100,regen:0,kills:0,best:best0,
-  owned:{normal:false,fire:false,super:false,lightning:false,ice:false},equipped:'none',
+  owned:{normal:false,fire:false,super:false,lightning:false,ice:false,venom:false,plasma:false},equipped:'none',
   armorOwned:[false,false,false,false],queue:[],spawnT:0,spawnN:0,breakT:0,
   hitCd:0,skipLocked:false,dead:false,keyPaused:false,fly:false};
 const P={x:0,y:0,vy:0,face:1,walk:0,onGround:true,swing:0,cool:0,hitDone:false,flash:0};
@@ -226,13 +241,14 @@ function attackHit(){
     if(e.dead)continue;
     if(Math.abs(e.x-P.x)>sw.range+18*e.sz)continue;
     hit=true;
-    const dmg=Math.round(sw.dmg*mult().dealMult);
+    const dmg=Math.round((sw.dmg+swBonus(S.equipped))*mult().dealMult*(e.shield&&S.equipped!=='super'?.35:1)*(S.rage>0?2:1));
     if(S.equipped==='lightning'&&!e.boss&&Math.random()<.1)e.hp=0;   // 10% one-tap
     else e.hp-=dmg;
     e.flash=.12;e.x+=Math.sign(e.x-P.x)*(e.boss?3:14);
-    burst(e.x,GY-40*e.sz,'#b00000',8);
+    burst(e.x,GY-40*e.sz,'#b00000',8);floatText(e.x,GY-70*e.sz,String(dmg),e.shield?'#8fd3ff':'#fff');
     if(S.equipped==='fire'&&!e.burn)e.burn={t:5,acc:0};
     if(S.equipped==='ice')e.slow={t:3};
+    if(S.equipped==='venom')e.poison={t:6,acc:0,stack:Math.min(3,((e.poison&&e.poison.stack)||0)+1)};
     if(e.hp<=0)killEnemy(e);
   }
   if(hit){SFX.hit();shake=Math.max(shake,.15)}
@@ -273,7 +289,7 @@ function updateEnemies(dt){
     e.face=dx>=0?1:-1;
     if(e.slow){e.slow.t-=dt;if(e.slow.t<=0)e.slow=null}
     const sl=e.slow?.5:1;
-    if(d>(e.boss?90:34*e.sz)){e.x+=Math.sign(dx)*e.spd*sl*dt;e.walk+=dt*e.spd*sl*.12}
+    if(d>(e.boss?90:34*e.sz)&&!(e.ranged&&d<250)){e.x+=Math.sign(dx)*e.spd*sl*dt;e.walk+=dt*e.spd*sl*.12}
     e.flash=Math.max(0,e.flash-dt);e.atk=Math.max(0,e.atk-dt);
     if(e.burn){
       e.burn.acc+=dt;
@@ -283,12 +299,12 @@ function updateEnemies(dt){
         if(e.burn.t<=0)e.burn=null;
       }
     }
-    if(d<e.range+18*e.sz){any=true;e.atk=.35;dmg+=e.boss?e.dmg*.5:e.dmg}
+    if(!e.ranged&&!e.bomber&&d<e.range+18*e.sz){any=true;e.atk=.35;dmg+=e.boss?e.dmg*.5:e.dmg}
   }
   if(any&&S.hitCd<=0){
     S.hitCd=.6;
     const lvl=armorLevel(),red=lvl?ARMOR[lvl].red:1;
-    const taken=Math.round(dmg*mult().takeMult*red);
+    const taken=S.shieldT>0?0:Math.round(dmg*mult().takeMult*red);
     S.hp-=taken;P.flash=.25;shake=Math.max(shake,.25);burst(P.x,GY-40,'#b00000',10);SFX.hurt();
     if(S.hp<=0){S.hp=0;die()}
   }
@@ -298,7 +314,7 @@ function updateCoins(dt){
   for(let i=COINS.length-1;i>=0;i--){
     const c=COINS[i];c.life-=dt;
     const dx=P.x-c.x,dy=(P.y-30)-c.y,d=Math.hypot(dx,dy)||1;
-    if(d<160){c.x+=dx/d*520*dt;c.y+=dy/d*520*dt}
+    if(d<(S.magnetT>0?460:160)){c.x+=dx/d*520*dt;c.y+=dy/d*520*dt}
     else{c.vy+=G*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;if(c.y>GY-6){c.y=GY-6;c.vy*=-.35;c.vx*=.6}}
     if(d<26){S.coins+=mult().coinMult;SFX.coin();COINS.splice(i,1);continue}
     if(c.life<=0)COINS.splice(i,1);
@@ -327,7 +343,7 @@ function update(dt){
 function resetRun(){
   const m=mult();
   S.hp=S.maxHp=m.hpMax;S.regen=0;S.coins=0;S.kills=0;S.wave=0;S.dead=false;S.fly=S.fly;
-  S.owned={normal:false,fire:false,super:false,lightning:false,ice:false};S.equipped='none';
+  S.owned={normal:false,fire:false,super:false,lightning:false,ice:false,venom:false,plasma:false};S.equipped='none';
   S.armorOwned=[false,false,false,false];S.queue=[];S.spawnN=0;S.hitCd=0;S.skipLocked=false;S.keyPaused=false;
   E.length=0;COINS.length=0;PARTS.length=0;
   P.x=W/2;P.y=GY;P.vy=0;P.onGround=true;P.swing=0;P.cool=0;P.hitDone=false;P.flash=0;
@@ -363,7 +379,7 @@ function openDev(){
 }
 function openEm(){
   const L=$('emList');L.innerHTML='';
-  for(const[k,label]of[['black','Black'],['green','Green Runner'],['red','Red'],['blue','Blue'],['yellow','Yellow'],['pink','Pink'],['super','Super'],['boss','Boss']]){
+  for(const[k,label]of[['black','Black'],['green','Green Runner'],['archer','Archer'],['shield','Shieldman'],['bomber','Bomber'],['red','Red'],['blue','Blue'],['yellow','Yellow'],['pink','Pink'],['super','Super'],['boss','Boss']]){
     const b=document.createElement('button');b.className='small';b.textContent=label;
     b.onclick=()=>{spawnType(k);$('emPanel').classList.remove('on')};L.appendChild(b);
   }
@@ -415,13 +431,13 @@ function renderShop(){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===curTab));
   $('shopCoins').textContent='Coins: '+Math.floor(S.coins)+'   ·   '+mult().name+' prices';
   if(curTab==='sw'){
-    for(const k of['normal','fire','lightning','ice']){
+    for(const k of['normal','fire','lightning','ice','venom','plasma']){
       const sw=SWORDS[k],p=price(sw.price),own=S.owned[k];
       L.appendChild(btn(own?sw.name+(S.equipped===k?' (equipped)':' (owned, click to equip)'):sw.name+' - '+p+' coins',!own&&S.coins<p,()=>{
         if(own){equip(k);renderShop();return}
         if(S.coins>=p){S.coins-=p;S.owned[k]=true;equip(k);SFX.buy();renderShop()}}));
     }
-    const n=document.createElement('p');n.className='note';n.textContent='Super Sword drops from bosses (10% chance).';L.appendChild(n);
+    const n=document.createElement('p');n.className='note';n.textContent='Super Sword drops from bosses (10% chance).';L.appendChild(n);renderSwUp(L);
   }else if(curTab==='ar'){
     for(let lvl=1;lvl<=3;lvl++){
       const a=ARMOR[lvl],p=price(a.price),own=S.armorOwned[lvl];
@@ -429,7 +445,7 @@ function renderShop(){
         if(!own&&S.coins>=p){S.coins-=p;S.armorOwned[lvl]=true;SFX.buy();say('Wearing '+a.name,1500);renderShop()}}));
     }
     const n=document.createElement('p');n.className='note';n.textContent='The best armor you own is worn automatically.';L.appendChild(n);
-  }else{
+  }else if(curTab==='sk'){renderSkins(L)}else{
     const pMax=price(100),pHeal=price(100),pRegen=price(200);
     L.appendChild(btn('Max HP +20 - '+pMax+' coins',S.coins<pMax,()=>{if(S.coins>=pMax){S.coins-=pMax;S.maxHp+=20;SFX.buy();renderShop()}}));
     L.appendChild(btn('Heal +30 - '+pHeal+' coins',S.coins<pHeal||S.hp>=S.maxHp,()=>{if(S.coins>=pHeal&&S.hp<S.maxHp){S.coins-=pHeal;S.hp=Math.min(S.maxHp,S.hp+30);SFX.buy();renderShop()}}));
@@ -439,7 +455,7 @@ function renderShop(){
 function renderSwords(){
   const L=$('swList');L.innerHTML='';
   L.appendChild(btn('No Sword'+(S.equipped==='none'?' (equipped)':''),false,()=>{equip('none');$('swOv').classList.remove('on')}));
-  for(const k of['normal','fire','super','lightning','ice'])if(S.owned[k])
+  for(const k of['normal','fire','super','lightning','ice','venom','plasma'])if(S.owned[k])
     L.appendChild(btn(SWORDS[k].name+(S.equipped===k?' (equipped)':''),false,()=>{equip(k);$('swOv').classList.remove('on')}));
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{curTab=t.dataset.tab;renderShop()});
@@ -531,7 +547,7 @@ function drawPlayer(){
     const sy=shoulderY(P.y,1),R=armLen+sw.len;
     drawTrail(P.x,sy,swingAt(Math.max(0,p-.1)),frontA,R,P.face,sw.glow||'#e8e8e8');
   }
-  figure({x:P.x,y:P.y,s:1,face:P.face,color:P.flash>0?'#ff5c5c':'#fff',
+  figure({x:P.x,y:P.y,s:1,face:P.face,color:P.flash>0?'#ff5c5c':skinOf().color,glow:skinOf().glow,
     armor:ARMOR[armorLevel()]?ARMOR[armorLevel()].color:null,
     legSw:Math.sin(P.walk)*.7,backA:-.25+Math.sin(P.walk)*.35*(P.onGround?1:0),
     frontA,air:!P.onGround,sword:sw.len?sw:null});
@@ -572,6 +588,991 @@ function hud(){
   const lvl=armorLevel();
   $('score').innerHTML='Kills '+S.kills+'<br><small>Best wave '+S.best+'<br>'+SWORDS[S.equipped].name+' · '+(lvl?ARMOR[lvl].name:'No armor')+(S.fly?' · FLY':'')+'</small>';
 }
+
+/* ================= EXTENSION: storage, settings, achievements, missions, leaderboard ================= */
+const ls={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+const DAY=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const SET=Object.assign({shake:true,dmgNums:true,weather:true,tips:true},ls.get('stickman_set',{}));
+const SKINS={
+  white:  {name:'Classic White',  color:'#ffffff',price:0,   glow:null},
+  gold:   {name:'Golden Knight',  color:'#ffd23a',price:300, glow:'#ffb300'},
+  neon:   {name:'Neon Runner',    color:'#39ff88',price:500, glow:'#39ff88'},
+  ghost:  {name:'Ghost',          color:'#c8d8ff',price:400, glow:'#9fb5ff'},
+  crimson:{name:'Crimson Ronin',  color:'#ff5252',price:600, glow:'#ff0000'},
+  void:   {name:'Void Walker',    color:'#b04dff',price:900, glow:'#b04dff'}
+};
+const ACH={
+  firstKill:{name:'First Blood',       desc:'Defeat your first enemy',          test:s=>s.totalKills>=1},
+  kill100:  {name:'Centurion',         desc:'Defeat 100 enemies in total',      test:s=>s.totalKills>=100},
+  kill1000: {name:'Massacre',          desc:'Defeat 1000 enemies in total',     test:s=>s.totalKills>=1000},
+  wave10:   {name:'Hold the Line',     desc:'Reach wave 10',                    test:s=>s.best>=10},
+  wave25:   {name:'Veteran Guard',     desc:'Reach wave 25',                    test:s=>s.best>=25},
+  wave50:   {name:'Half Century',      desc:'Reach wave 50',                    test:s=>s.best>=50},
+  boss:     {name:'Boss Slayer',       desc:'Defeat a boss',                    test:s=>s.bossKills>=1},
+  combo10:  {name:'Unstoppable',       desc:'Get a 10-kill combo',              test:s=>s.bestCombo>=10},
+  shield:   {name:'Shield Breaker',    desc:'Defeat a Shieldman',               test:s=>s.shieldKills>=1},
+  archer:   {name:'Arrow Catcher',     desc:'Defeat an Archer',                 test:s=>s.archerKills>=1},
+  bomber:   {name:'Bang!',             desc:'Defeat a Bomber',                  test:s=>s.bombKills>=1},
+  rich:     {name:'Rich Stickman',     desc:'Hold 2000 coins at once',          test:s=>s.maxCoins>=2000},
+  skin:     {name:'Fashionista',       desc:'Buy a skin',                       test:s=>s.skinsBought>=1},
+  dash:     {name:'Quick Feet',        desc:'Dash 20 times',                    test:s=>s.dashes>=20},
+  orb:      {name:'Power Hungry',      desc:'Collect 5 power-up orbs',          test:s=>s.orbs>=5},
+  deaths:   {name:'Learning Curve',    desc:'Die 5 times',                      test:s=>s.deaths>=5},
+  sharpen:  {name:'Whetstone',         desc:'Sharpen a sword 3 times',          test:s=>s.sharpens>=3}
+};
+let STAT=Object.assign({totalKills:0,bossKills:0,shieldKills:0,archerKills:0,bombKills:0,bestCombo:0,maxCoins:0,
+  skinsBought:0,dashes:0,deaths:0,runs:0,coinsEarned:0,orbs:0,sharpens:0},ls.get('stickman_stats',{}));
+let ACHS=ls.get('stickman_ach',{});
+let SKIN=ls.get('stickman_skin','white');
+let OWNED_SKINS=Object.assign({white:true},ls.get('stickman_skins',{}));
+let SWUP=ls.get('stickman_swup',{});
+let BOARD=ls.get('stickman_board',[]);
+function newMissions(){return{day:DAY(),list:[
+  {id:'kill',text:'Defeat 40 enemies',target:40,prog:0,reward:250},
+  {id:'coin',text:'Collect 500 coins',target:500,prog:0,reward:200},
+  {id:'wave',text:'Reach wave 15',target:15,prog:0,reward:300}],claimed:{}}}
+let MIS=ls.get('stickman_mis',null);
+if(!MIS||MIS.day!==DAY()){MIS=newMissions();ls.set('stickman_mis',MIS)}
+function saveAll(){ls.set('stickman_stats',STAT);ls.set('stickman_ach',ACHS);ls.set('stickman_skin',SKIN);ls.set('stickman_skins',OWNED_SKINS);ls.set('stickman_swup',SWUP);ls.set('stickman_mis',MIS)}
+function setSave(){ls.set('stickman_set',SET)}
+function skinOf(){return SKINS[SKIN]||SKINS.white}
+function swBonus(k){return 4*(SWUP[k]||0)}
+function mis(id,amt){
+  if(!MIS||MIS.day!==DAY()){MIS=newMissions()}
+  const m=MIS.list.find(x=>x.id===id);if(!m)return;
+  if(id==='wave')m.prog=Math.max(m.prog,amt);else m.prog=Math.min(m.target,m.prog+amt);
+  ls.set('stickman_mis',MIS);
+}
+function checkAch(){
+  const s=Object.assign({},STAT,{totalKills:STAT.totalKills,best:S.best,kills:S.kills});
+  let got=false;
+  for(const k in ACH){if(!ACHS[k]&&ACH[k].test(s)){ACHS[k]=Date.now();got=true;say('🏆 Achievement: '+ACH[k].name,2600)}}
+  if(got)ls.set('stickman_ach',ACHS);
+}
+function addBoard(){
+  BOARD.push({wave:S.wave,kills:S.kills,mode:MODES[S.mode].name,date:DAY()});
+  BOARD.sort((a,b)=>b.wave-a.wave||b.kills-a.kills);BOARD=BOARD.slice(0,10);
+  ls.set('stickman_board',BOARD);
+}
+
+/* ================= EXTENSION: tuning tables for new enemies, power-ups and weather ================= */
+TYPES.archer ={name:'Archer',    hp:70, dmg:7, spd:70, range:260,coin:5, color:'#8d6e63',ranged:true};
+TYPES.shield ={name:'Shieldman', hp:160,dmg:10,spd:60, range:100,coin:7, color:'#546e7a',shield:true};
+TYPES.bomber ={name:'Bomber',    hp:50, dmg:0, spd:170,range:0,  coin:4, color:'#ff6d00',bomber:true};
+const ORB_TYPES={
+  rage:  {c:'#ff5252',name:'RAGE · double damage for 8s'},
+  shield:{c:'#40c4ff',name:'SHIELD · no damage for 5s'},
+  magnet:{c:'#ffd740',name:'MAGNET · coins fly to you for 10s'}
+};
+const PAL={dawn:['#2b3f7a','#ffb3a0'],day:['#6fb4ff','#dff1ff'],dusk:['#3b2f6b','#ff9f6b'],night:['#050811','#1d2c52']};
+const TIPS=['Tip: press Shift to dash. It is quick and has a short cooldown.',
+  'Tip: archers stay back and shoot arrows. Jump over them or close the gap.',
+  'Tip: shieldmen take very little damage from the front. Use the Ice Sword to slow them.',
+  'Tip: bombers explode when they touch you. Hit them before they reach you.',
+  'Tip: bosses slam the ground. Jump to avoid the shockwave.',
+  'Tip: a combo of 5 or more kills pays bonus coins.',
+  'Tip: sharpen your sword in the Swords shop for +4 damage per level.',
+  'Tip: complete daily missions in Trophies for extra coins.'];
+const ORBS=[],FT=[],FX=[],PROJ=[],WXP=[];
+let comboN=0,comboT=0,WX='clear',TOD='day',tipShown={};
+
+/* ================= EXTENSION: composition with the new enemies ================= */
+const baseComposition=composition;
+composition=function(w){
+  const list=baseComposition(w);
+  const swap=(every,type,from)=>{let c=0;for(let i=0;i<list.length;i++){if(from.includes(list[i])){c++;if(c%every===0)list[i]=type}}};
+  if(w>=8)swap(5,'archer',['black','red']);
+  if(w>=12)swap(7,'shield',['red','blue']);
+  if(w>=20)swap(9,'bomber',['black']);
+  return list;
+};
+const _makeEnemy=makeEnemy;
+makeEnemy=function(type,side){
+  const e=_makeEnemy(type,side),t=TYPES[type];
+  e.ranged=!!t.ranged;e.shield=!!t.shield;e.bomber=!!t.bomber;e.shot=1+Math.random()*1.5;e.slam=0;
+  return e;
+};
+
+/* ================= EXTENSION: damage, projectiles and special enemy behaviour ================= */
+function hurtPlayer(raw){
+  if(S.dead||S.shieldT>0)return;
+  const lvl=armorLevel(),red=lvl?ARMOR[lvl].red:1;
+  const taken=Math.round(raw*mult().takeMult*red);
+  S.hp-=taken;P.flash=.25;shake=Math.max(shake,SET.shake?.25:0);burst(P.x,GY-40,'#b00000',10);SFX.hurt();
+  if(S.hp<=0){S.hp=0;die()}
+}
+function floatText(x,y,t,c){if(SET.dmgNums&&FT.length<60)FT.push({x,y,t,c,l:.9})}
+function shockwave(x){FX.push({x,y:GY,r:10,l:.55,k:1})}
+function updateProj(dt){
+  for(let i=PROJ.length-1;i>=0;i--){
+    const p=PROJ[i];p.x+=p.vx*dt;p.life-=dt;
+    if(Math.abs(p.x-P.x)<16&&Math.abs(p.y-(GY-30))<34){hurtPlayer(p.dmg);PROJ.splice(i,1);continue}
+    if(p.life<=0||p.x<-60||p.x>W+60)PROJ.splice(i,1);
+  }
+}
+function updateSpecial(dt){
+  if(S.dead)return;
+  for(const e of E){
+    if(e.dead)continue;
+    const d=Math.abs(P.x-e.x);
+    if(e.ranged){
+      e.shot-=dt;
+      if(d<320&&e.shot<=0){
+        e.shot=Math.max(1.1,2.4-S.wave*.02);
+        PROJ.push({x:e.x+(-Math.sign(e.x-P.x))*20*e.sz,y:GY-34*e.sz,vx:-Math.sign(e.x-P.x)*460,life:3,dmg:e.dmg});
+        SFX.swing();
+      }
+    }
+    if(e.bomber&&d<46){
+      e.hp=0;burst(e.x,GY-30,'#ff6d00',30);shockwave(e.x);SFX.hit();
+      if(d<60)hurtPlayer(28);
+      killEnemy(e);
+    }
+    if(e.boss){
+      e.slam=(e.slam===undefined?2:e.slam)-dt;
+      if(e.slam<=0&&d<420){
+        e.slam=4.2;
+        shockwave(e.x);
+        if(P.onGround&&d<150){hurtPlayer(e.dmg*.6);floatText(P.x,GY-80,'SLAM!','#ff8a80')}
+        SFX.hit();shake=Math.max(shake,SET.shake?.4:0);
+      }
+    }
+  }
+}
+function updateOrbs(dt){
+  for(let i=ORBS.length-1;i>=0;i--){
+    const o=ORBS[i];o.vy+=G*.5*dt;o.y+=o.vy*dt;
+    if(o.y>GY-16){o.y=GY-16;o.vy=0}
+    o.life-=dt;
+    if(Math.abs(P.x-o.x)<30&&Math.abs(GY-o.y)<70){
+      const d=ORB_TYPES[o.type];
+      if(o.type==='rage')S.rage=8;if(o.type==='shield')S.shieldT=5;if(o.type==='magnet')S.magnetT=10;
+      STAT.orbs++;say(d.name,2000);SFX.buy();ORBS.splice(i,1);checkAch();continue;
+    }
+    if(o.life<=0)ORBS.splice(i,1);
+  }
+}
+function updateFx(dt){
+  for(let i=FT.length-1;i>=0;i--){const f=FT[i];f.y-=40*dt;f.l-=dt;if(f.l<=0)FT.splice(i,1)}
+  for(let i=FX.length-1;i>=0;i--){const f=FX[i];f.r+=dt*420;f.l-=dt;if(f.l<=0)FX.splice(i,1)}
+  for(let i=WXP.length-1;i>=0;i--){const p=WXP[i];p.y+=p.vy*dt;p.x+=p.vx*dt;p.l-=dt;if(p.y>GY||p.l<=0)WXP.splice(i,1)}
+  if(WX==='rain'&&WXP.length<90&&Math.random()<.9)WXP.push({x:Math.random()*W,y:-10,vx:-40,vy:520,l:2});
+  if(WX==='snow'&&WXP.length<70&&Math.random()<.6)WXP.push({x:Math.random()*W,y:-10,vx:Math.sin(T)*20,vy:70+Math.random()*50,l:8});
+}
+function weatherOf(w){
+  const k=Math.floor(w/3)%3;
+  if(!SET.weather)return'clear';
+  if(k===1)return'rain';
+  if(k===2&&TOD!=='day')return'snow';
+  return'clear';
+}
+function todOf(w){const k=w%6;return k<=1?'dawn':k<=3?'day':k===4?'dusk':'night'}
+
+/* ================= EXTENSION: wrappers around the core loop ================= */
+S.rage=0;S.shieldT=0;S.magnetT=0;S.dashT=0;S.dashCd=0;
+
+const _killEnemy=killEnemy;
+killEnemy=function(e){
+  if(e.dead)return;
+  const wasBoss=e.boss,type=e.type;
+  _killEnemy(e);
+  STAT.totalKills++;
+  if(comboT>0)comboN++;else comboN=1;
+  comboT=3;STAT.bestCombo=Math.max(STAT.bestCombo,comboN);
+  if(comboN>=5){const b=Math.floor(comboN*2*mult().coinMult);S.coins+=b;floatText(e.x,GY-120,'+'+b+' COMBO','#ffd23a')}
+  if(wasBoss)STAT.bossKills++;
+  if(type==='shield')STAT.shieldKills++;
+  if(type==='archer')STAT.archerKills++;
+  if(type==='bomber')STAT.bombKills++;
+  if(!wasBoss&&Math.random()<.09){const k=Object.keys(ORB_TYPES)[Math.floor(Math.random()*3)];ORBS.push({type:k,x:e.x,y:GY-70,vy:-300,life:12})}
+  mis('kill',1);checkAch();
+};
+const _die=die;
+die=function(){
+  STAT.deaths++;addBoard();saveAll();checkAch();
+  _die();
+};
+const _resetRun=resetRun;
+resetRun=function(){
+  STAT.runs++;S.rage=0;S.shieldT=0;S.magnetT=0;S.dashT=0;S.dashCd=0;comboN=0;comboT=0;
+  PROJ.length=0;ORBS.length=0;FX.length=0;FT.length=0;
+  _resetRun();
+  saveAll();
+};
+const _nextWave=nextWave;
+nextWave=function(){
+  _nextWave();
+  TOD=todOf(S.wave);WX=weatherOf(S.wave);
+  mis('wave',S.wave);checkAch();
+  if(TIPS.length&&SET.tips&&!tipShown[S.wave]){
+    const idx={1:0,3:1,8:2,12:3,15:4,20:5,25:6,30:7}[S.wave];
+    if(idx!==undefined){tipShown[S.wave]=1;setTimeout(()=>{if(!S.dead)say(TIPS[idx],3200)},2400)}
+  }
+};
+const _updatePlayer=updatePlayer;
+updatePlayer=function(dt){
+  if(S.dashCd>0)S.dashCd-=dt;
+  if(S.dashT>0){S.dashT-=dt;P.x=clamp(P.x+P.face*900*dt,22,W-22)}
+  _updatePlayer(dt);
+};
+const _update=update;
+update=function(dt){
+  _update(dt);
+  updateSpecial(dt);updateProj(dt);updateOrbs(dt);updateFx(dt);
+  comboT-=dt;if(comboT<=0)comboN=0;
+  S.rage=Math.max(0,S.rage-dt);S.shieldT=Math.max(0,S.shieldT-dt);S.magnetT=Math.max(0,S.magnetT-dt);
+  if(S.coins>STAT.maxCoins)STAT.maxCoins=Math.floor(S.coins);
+};
+
+/* ================= EXTENSION: skies, weather and parallax (replaces the simple sky) ================= */
+drawSky=function(){
+  const pal=PAL[TOD]||PAL.day;
+  const g=ctx.createLinearGradient(0,0,0,GY);g.addColorStop(0,pal[0]);g.addColorStop(1,pal[1]);
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const starK=TOD==='night'?1:TOD==='dawn'||TOD==='dusk'?.35:0;
+  if(starK>0){ctx.fillStyle='#fff';for(const[sx,sy,r]of STARS){ctx.globalAlpha=starK*(.5+.5*Math.sin(T*2+sx*40));ctx.beginPath();ctx.arc(sx*W,sy*GY,r*.6,0,TAU);ctx.fill()}ctx.globalAlpha=1}
+  const mx=W*.82,my=H*.14,night=TOD==='night';
+  ctx.fillStyle=night?'rgba(180,200,255,.15)':'rgba(255,230,160,.18)';ctx.beginPath();ctx.arc(mx,my,70,0,TAU);ctx.fill();
+  ctx.fillStyle=night?'#e8eeff':'#fff3c4';ctx.beginPath();ctx.arc(mx,my,34,0,TAU);ctx.fill();
+  ctx.fillStyle='rgba(230,236,255,.14)';
+  for(let i=0;i<6;i++){const cx=((T*(10+i*2)+i*W/5)%(W+260))-130,cy=H*(.08+.06*(i%3));ctx.beginPath();ctx.ellipse(cx-P.x*.02*(i+1)/6,cy,80+i*10,18+(i%2)*6,0,0,TAU);ctx.fill()}
+  const layers=[[.08,'#2a3a66',120,30],[.18,'#1d2b4f',80,45],[.34,'#131d38',60,60]];
+  for(const[f,col,base,amp]of layers){
+    ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(0,GY);
+    const off=P.x*f;
+    for(let x=0;x<=W+40;x+=40){const wx=x+off;ctx.lineTo(x,GY-base-Math.sin(wx*.01+1)*amp-Math.sin(wx*.023)*amp*.6)}
+    ctx.lineTo(W,GY);ctx.fill();
+  }
+};
+const _drawGround=drawGround;
+drawGround=function(){
+  _drawGround();
+  // a dirt road with tyre-like marks that scroll with the player
+  ctx.fillStyle='#5b4324';ctx.fillRect(0,GY+60,W,6);
+  ctx.fillStyle='#3b2a16';for(let x=-((P.x*.6)%60);x<W;x+=60)ctx.fillRect(x,GY+64,28,3);
+};
+
+/* ================= EXTENSION: drawing of new entities, skins and effects ================= */
+const _drawEnemy=drawEnemy;
+drawEnemy=function(e){
+  _drawEnemy(e);
+  if(e.shield){
+    const fx=e.x+e.face*16*e.sz;
+    ctx.save();ctx.fillStyle=e.flash>0?'#fff':'rgba(150,190,220,.85)';ctx.fillRect(fx-4,GY-72*e.sz,8,48*e.sz);
+    ctx.strokeStyle='#dfefff';ctx.lineWidth=2;ctx.strokeRect(fx-4,GY-72*e.sz,8,48*e.sz);ctx.restore();
+  }
+  if(e.ranged){
+    const bx=e.x+e.face*18*e.sz;
+    ctx.save();ctx.strokeStyle='#d7ccc8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(bx,GY-44*e.sz,15*e.sz,-1.2,1.2,e.face<0);ctx.stroke();ctx.restore();
+  }
+  if(e.bomber){
+    ctx.save();ctx.fillStyle=e.flash>0?'#fff':'#ff6d00';ctx.beginPath();ctx.arc(e.x,GY-48,9,0,TAU);ctx.fill();
+    ctx.fillStyle='#ffd740';ctx.fillRect(e.x-1,GY-64,2,8);ctx.restore();
+  }
+};
+function drawProj(){
+  ctx.save();ctx.strokeStyle='#e0d6c0';ctx.lineWidth=3;
+  for(const p of PROJ){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-Math.sign(p.vx)*18,p.y);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(p.x+Math.sign(p.vx)*6,p.y);ctx.lineTo(p.x-Math.sign(p.vx)*0,p.y-4);ctx.lineTo(p.x,p.y+4);ctx.fill()}
+  ctx.restore();
+}
+function drawOrbs(){
+  for(const o of ORBS){
+    const d=ORB_TYPES[o.type],pulse=.6+.4*Math.sin(T*6+o.x);
+    ctx.save();ctx.globalAlpha=Math.min(1,o.life);ctx.shadowBlur=18;ctx.shadowColor=d.c;
+    ctx.fillStyle=d.c;ctx.beginPath();ctx.arc(o.x,o.y,8+pulse*2,0,TAU);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='900 11px Arial';ctx.textAlign='center';ctx.fillText(o.type[0].toUpperCase(),o.x,o.y+4);ctx.restore();
+  }
+}
+function drawFx(){
+  ctx.save();
+  for(const f of FX){ctx.globalAlpha=Math.max(0,f.l/.55);ctx.strokeStyle='#ffe0a0';ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(f.x,f.y,f.r,f.r*.25,0,0,TAU);ctx.stroke()}
+  ctx.globalAlpha=1;
+  if(WX==='rain'){ctx.strokeStyle='rgba(170,200,255,.55)';ctx.lineWidth=1.5;ctx.beginPath();for(const p of WXP){ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+p.vx*.03,p.y-14)}ctx.stroke()}
+  if(WX==='snow'){ctx.fillStyle='rgba(255,255,255,.85)';for(const p of WXP){ctx.beginPath();ctx.arc(p.x,p.y,2.2,0,TAU);ctx.fill()}}
+  ctx.font='900 18px Impact,Arial';ctx.textAlign='center';
+  for(const f of FT){ctx.globalAlpha=Math.min(1,f.l*2);ctx.fillStyle=f.c||'#fff';ctx.fillText(f.t,f.x,f.y)}
+  ctx.restore();
+  ctx.textAlign='left';
+}
+const _draw=draw;
+draw=function(){_draw();drawProj();drawOrbs();drawFx()};
+const _hud=hud;
+hud=function(){
+  _hud();
+  $('combo').textContent=comboN>=2?'COMBO x'+comboN:'';
+  $('dash').textContent=S.dashCd>0?'DASH '+S.dashCd.toFixed(1)+'s':'DASH READY (Shift)';
+  const act=[];if(S.rage>0)act.push('RAGE '+Math.ceil(S.rage));if(S.shieldT>0)act.push('SHIELD '+Math.ceil(S.shieldT));if(S.magnetT>0)act.push('MAGNET '+Math.ceil(S.magnetT));
+  $('pwr').textContent=act.join(' · ');
+  $('weather').textContent=(WX==='clear'?'':WX==='rain'?'Rain · ':'Snow · ')+TOD[0].toUpperCase()+TOD.slice(1);
+};
+
+/* ================= EXTENSION: skins, sword sharpening and shop extras ================= */
+function sharpenCost(k){return price(150*((SWUP[k]||0)+1))}
+function renderSwUp(L){
+  const k=S.equipped;
+  if(k==='none'){const n=document.createElement('p');n.className='note';n.textContent='Equip a sword to sharpen it.';L.appendChild(n);return}
+  const lv=SWUP[k]||0,c=sharpenCost(k);
+  L.appendChild(btn('Sharpen '+SWORDS[k].name+' (+4 dmg) · level '+lv+'/5 - '+c+' coins',lv>=5||S.coins<c,()=>{
+    if(lv>=5)return;
+    if(S.coins>=c){S.coins-=c;SWUP[k]=lv+1;STAT.sharpens++;SFX.buy();saveAll();checkAch();renderShop();say(SWORDS[k].name+' sharpened to level '+SWUP[k],1600)}
+  }));
+}
+function renderSkins(L){
+  for(const k in SKINS){
+    const sk=SKINS[k],own=!!OWNED_SKINS[k],p=price(sk.price);
+    L.appendChild(btn(own?sk.name+(SKIN===k?' (equipped)':' (owned, click to equip)'):sk.name+' - '+p+' coins',!own&&S.coins<p,()=>{
+      if(own){SKIN=k;saveAll();renderShop();say('Skin: '+sk.name,1500);return}
+      if(S.coins>=p){S.coins-=p;OWNED_SKINS[k]=true;SKIN=k;STAT.skinsBought++;SFX.buy();saveAll();checkAch();renderShop()}
+    }));
+  }
+  const n=document.createElement('p');n.className='note';n.textContent='Skins are cosmetic and cost the same on every mode. Prices follow your difficulty.';L.appendChild(n);
+}
+
+/* ================= EXTENSION: trophies, missions, records and settings overlays ================= */
+function missionRow(m){
+  const done=m.prog>=m.target,claimed=!!MIS.claimed[m.id];
+  const pct=Math.min(100,Math.round(m.prog/m.target*100));
+  const wrap=document.createElement('div');wrap.style.cssText='text-align:left;margin:8px 0';
+  wrap.innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px"><b>${m.text}</b><span>${Math.floor(m.prog)}/${m.target}</span></div>
+    <div style="height:10px;background:#0008;border-radius:6px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${pct}%;background:#39e6c3"></div></div>
+    <div style="font-size:13px;opacity:.8">Reward: ${m.reward} coins</div>`;
+  const b=btn(claimed?'Claimed':done?'Claim reward':'In progress',claimed||!done,()=>{
+    if(claimed||!done)return;
+    MIS.claimed[m.id]=true;S.coins+=m.reward;STAT.coinsEarned+=m.reward;saveAll();say('+'+m.reward+' coins',1800);renderTrophies();
+  });
+  b.style.marginTop='4px';wrap.appendChild(b);
+  return wrap;
+}
+function renderTrophies(){
+  const B=$('trBody');B.innerHTML='';
+  const h=(t)=>{const e=document.createElement('h3');e.textContent=t;e.style.cssText='margin:16px 0 6px;font-size:15px;text-align:left';B.appendChild(e)};
+  const line=(a,b)=>{const e=document.createElement('p');e.className='note';e.style.cssText='margin:3px 0;display:flex;justify-content:space-between';e.innerHTML='<span>'+a+'</span><b>'+b+'</b>';B.appendChild(e)};
+  h('Lifetime stats');
+  line('Enemies defeated',STAT.totalKills);line('Bosses defeated',STAT.bossKills);line('Runs started',STAT.runs);
+  line('Deaths',STAT.deaths);line('Best combo',STAT.bestCombo);line('Dashes',STAT.dashes);line('Orbs collected',STAT.orbs);
+  h('Daily missions · '+MIS.day);
+  for(const m of MIS.list)B.appendChild(missionRow(m));
+  h('Achievements · '+Object.keys(ACHS).length+'/'+Object.keys(ACH).length);
+  for(const k in ACH){
+    const e=document.createElement('p');e.className='note';e.style.cssText='margin:5px 0;text-align:left;opacity:'+(ACHS[k]?1:.55);
+    e.innerHTML=(ACHS[k]?'✔ ':'🔒 ')+'<b>'+ACH[k].name+'</b> — '+ACH[k].desc;B.appendChild(e);
+  }
+}
+function renderRecords(){
+  const B=$('setBody');B.innerHTML='';
+  const h=(t)=>{const e=document.createElement('h3');e.textContent=t;e.style.cssText='margin:16px 0 6px;font-size:15px;text-align:left';B.appendChild(e)};
+  h('Settings');
+  const toggles=[['shake','Screen shake'],['dmgNums','Damage numbers'],['weather','Weather and day/night'],['tips','Tips during waves']];
+  for(const[k,label]of toggles){
+    const b=btn(label+': '+(SET[k]?'ON':'OFF'),false,()=>{SET[k]=!SET[k];setSave();renderRecords()});b.style.textAlign='left';B.appendChild(b);
+  }
+  h('Best runs (top 10)');
+  if(!BOARD.length){const e=document.createElement('p');e.className='note';e.textContent='No runs yet. Survive a few waves!';B.appendChild(e)}
+  BOARD.forEach((r,i)=>{const e=document.createElement('p');e.className='note';e.style.cssText='margin:3px 0;display:flex;justify-content:space-between';e.innerHTML=`<span>${i+1}. wave ${r.wave} · ${r.kills} kills</span><b>${r.mode}</b>`;B.appendChild(e)});
+  const reset=btn('Erase all records and achievements',false,()=>{if(!confirm('Erase stats, achievements and records?'))return;STAT={totalKills:0,bossKills:0,shieldKills:0,archerKills:0,bombKills:0,bestCombo:0,maxCoins:0,skinsBought:0,dashes:0,deaths:0,runs:0,coinsEarned:0,orbs:0,sharpens:0};ACHS={};BOARD=[];saveAll();addBoard&&ls.set('stickman_board',BOARD);renderRecords()});
+  reset.style.marginTop='14px';B.appendChild(reset);
+}
+$('bTroph').onclick=()=>{renderTrophies();$('trOv').classList.add('on')};
+$('trClose').onclick=()=>$('trOv').classList.remove('on');
+$('bSet').onclick=()=>{renderRecords();$('setOv').classList.add('on')};
+$('setClose').onclick=()=>$('setOv').classList.remove('on');
+
+/* ================= EXTENSION: keys ================= */
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&S.dashCd<=0&&S.phase!=='idle'&&!S.dead&&!isPaused()){
+    S.dashT=.16;S.dashCd=1.8;STAT.dashes++;SFX.swing();checkAch();
+  }
+});
+
+
+/* ================= EXTENSION 3: more enemies, swords, modes, objectives, tutorial, music ================= */
+SWORDS.venom ={name:'Venom Blade',dmg:18,range:160,price:800, len:46,w:4,color:'#c6ff8a',guard:'#2e5b1a',glow:'#64dd17'};
+SWORDS.plasma={name:'Plasma Lance',dmg:30,range:280,price:1200,len:118,w:7,color:'#e1bee7',guard:'#6a1b9a',glow:'#d500f9'};
+MODES.gauntlet={name:'Gauntlet',hpMax:150,takeMult:1.5,dealMult:1,priceMult:1.5,coinMult:2};
+SET.music=SET.music===undefined?true:SET.music;
+
+TYPES.ninja ={name:'Ninja',   hp:55, dmg:12,spd:120,range:70, coin:6, color:'#263238',glow:'#90a4ae',ninja:true};
+TYPES.medic ={name:'Medic',   hp:90, dmg:4, spd:90, range:90, coin:6, color:'#eeeeee',glow:'#ff5252',medic:true};
+TYPES.giant ={name:'Giant',   hp:600,dmg:30,spd:45, range:150,coin:25,color:'#4e342e',sz:2.6,giant:true};
+
+const _makeEnemy2=makeEnemy;
+makeEnemy=function(type,side){
+  const e=_makeEnemy2(type,side),t=TYPES[type];
+  e.ninja=!!t.ninja;e.medic=!!t.medic;e.giant=!!t.giant;e.tp=0;e.heal=0;
+  return e;
+};
+
+// second composition wrapper: gauntlet adds elites, late waves add the new enemies
+const _comp1=composition;
+composition=function(w){
+  const list=_comp1(w);
+  const swap=(every,type,from)=>{let c=0;for(let i=0;i<list.length;i++){if(from.includes(list[i])){c++;if(c%every===0)list[i]=type}}};
+  if(w>=15)swap(6,'ninja',['black','yellow']);
+  if(w>=18)swap(8,'medic',['blue','black']);
+  if(w>=30)swap(12,'giant',['pink','yellow']);
+  if(S.mode==='gauntlet')swap(4,'red',['black']);
+  return list;
+};
+
+// poison and ninja/medic/giant behaviour, applied on top of the existing update
+function updateEnemyExtras(dt){
+  if(S.dead)return;
+  for(const e of E){
+    if(e.dead)continue;
+    if(e.poison){
+      e.poison.t-=dt;e.poison.acc+=dt;
+      if(e.poison.acc>=.5){e.poison.acc-=.5;e.hp-=Math.ceil(e.maxHp*.03*e.poison.stack);e.flash=.06;if(e.hp<=0){killEnemy(e);continue}}
+      if(e.poison.t<=0)e.poison=null;
+    }
+    if(e.ninja){
+      e.tp-=dt;
+      const d=Math.abs(P.x-e.x);
+      if(e.tp<=0&&d>160){
+        e.tp=3.2;burst(e.x,GY-30,'#90a4ae',12);
+        e.x=P.x+(e.x<P.x?-1:1)*40;e.flash=.2;burst(e.x,GY-30,'#90a4ae',12);SFX.swing();
+      }
+    }
+    if(e.medic){
+      e.heal-=dt;
+      if(e.heal<=0){
+        e.heal=4;
+        for(const o of E){if(o===e||o.dead)continue;if(Math.abs(o.x-e.x)<200&&o.hp<o.maxHp){o.hp=Math.min(o.maxHp,o.hp+Math.round(o.maxHp*.1));floatText(o.x,GY-90*o.sz,'+HP','#8cf5a5')}}
+        burst(e.x,GY-60,'#8cf5a5',8);
+      }
+    }
+  }
+}
+const _updateExtra=update;
+update=function(dt){
+  _updateExtra(dt);
+  updateEnemyExtras(dt);
+  if(WOBJ&&!WOBJ.done)objectiveTick();
+  if(S.phase!==PREV_PHASE){
+    if(PREV_PHASE==='fight'&&S.phase==='break'&&WOBJ&&!WOBJ.done&&WOBJ.id==='nodmg'&&!WAVE_HIT)finishObjective();
+    PREV_PHASE=S.phase;
+  }
+  if(MUSIC_ON()&&Math.floor(T*2)!==MUSIC_LAST){MUSIC_LAST=Math.floor(T*2);musicNote()}
+};
+
+/* ---- objectives: one short challenge per wave ---- */
+const OBJ=[
+  {id:'nodmg', text:'Clear this wave without taking damage',reward:120},
+  {id:'combo5',text:'Reach a combo of 5',reward:80},
+  {id:'dash',  text:'Dash at least once',reward:60}
+];
+let WOBJ=null,WAVE_HIT=false,PREV_PHASE='idle',DASH_AT=0;
+function objectiveTick(){
+  if(!WOBJ||WOBJ.done)return;
+  if(WOBJ.id==='combo5'&&comboN>=5)finishObjective();
+  if(WOBJ.id==='dash'&&STAT.dashes>DASH_AT)finishObjective();
+}
+function finishObjective(){
+  if(!WOBJ||WOBJ.done)return;
+  WOBJ.done=true;S.coins+=WOBJ.reward;say('Objective done! +'+WOBJ.reward+' coins',2200);SFX.buy();
+}
+const _hurtPlayer=hurtPlayer;
+hurtPlayer=function(raw){
+  const before=S.hp;
+  _hurtPlayer(raw);
+  if(S.hp<before)WAVE_HIT=true;
+};
+const _nextWave2=nextWave;
+nextWave=function(){
+  _nextWave2();
+  WAVE_HIT=false;DASH_AT=STAT.dashes;
+  WOBJ=Object.assign({},OBJ[S.wave%OBJ.length]);
+  $('obj').textContent='Objective: '+WOBJ.text+' (+'+WOBJ.reward+')';
+};
+let MUSIC_LAST=-1;
+const MUSIC_ON=()=>SET.music&&!!AC;
+
+/* ---- drawing for the new enemies ---- */
+const _drawEnemy2=drawEnemy;
+drawEnemy=function(e){
+  _drawEnemy2(e);
+  if(e.medic){
+    ctx.save();ctx.fillStyle='#ff5252';ctx.fillRect(e.x-2,GY-96*e.sz,4,12);ctx.fillRect(e.x-6,GY-92*e.sz,12,4);ctx.restore();
+  }
+  if(e.ninja){
+    ctx.save();ctx.globalAlpha=.5;ctx.strokeStyle='#90a4ae';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,GY-44,26,0,TAU);ctx.stroke();ctx.restore();
+  }
+  if(e.poison){
+    ctx.save();ctx.fillStyle='#64dd17';for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(e.x-12+i*12,GY-88*e.sz-(T*20+i*7)%20,3,0,TAU);ctx.fill()}ctx.restore();
+  }
+};
+
+/* ---- trophies: lines for the new stats, plus objectives ---- */
+const _renderTrophies2=renderTrophies;
+renderTrophies=function(){
+  _renderTrophies2();
+  const B=$('trBody');
+  const e=document.createElement('p');e.className='note';e.style.marginTop='10px';
+  e.textContent='Sword sharpening level total: '+Object.values(SWUP).reduce((a,b)=>a+b,0)+' · Skins owned: '+Object.keys(OWNED_SKINS).length+'/'+Object.keys(SKINS).length;
+  B.appendChild(e);
+};
+
+/* ---- tutorial overlay, shown once on the first run ---- */
+function showTutorial(){
+  if(ls.get('stickman_tut',false))return;
+  $('tutOv').classList.add('on');
+}
+$('tutOk').onclick=()=>{$('tutOv').classList.remove('on');ls.set('stickman_tut',true)};
+const _resetRun2=resetRun;
+resetRun=function(){
+  _resetRun2();
+  WOBJ=null;
+  setTimeout(showTutorial,300);
+};
+
+/* ---- extra keyboard shortcuts for the new content ---- */
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(e.code==='KeyM'&&!e.repeat){SET.music=!SET.music;setSave();say('Music '+(SET.music?'on':'off'),1200)}
+  if(e.code==='KeyT'&&!e.repeat&&!isPaused()){renderTrophies();$('trOv').classList.add('on')}
+});
+
+/* ---- a little extra stat: sword upgrade totals on the records page ---- */
+const _renderRecords2=renderRecords;
+renderRecords=function(){
+  _renderRecords2();
+  const B=$('setBody');
+  const h=document.createElement('p');h.className='note';h.style.marginTop='12px';
+  h.textContent='Keys: Arrows/WASD move · Space attack · Shift dash · P pause · M music · T trophies · N skip wave · K mega skip';
+  B.appendChild(h);
+};
+
+/* ================= EXTENSION 4: ranks, achievement rewards, codex and wave forecast ================= */
+const RANKS=[
+  {min:0,    name:'Recruit'},
+  {min:50,   name:'Private'},
+  {min:150,  name:'Sergeant'},
+  {min:400,  name:'Lieutenant'},
+  {min:800,  name:'Captain'},
+  {min:1500, name:'Major'},
+  {min:3000, name:'Colonel'},
+  {min:6000, name:'General'},
+  {min:10000,name:'Legend'}
+];
+function rankOf(kills){let r=RANKS[0];for(const x of RANKS)if(kills>=x.min)r=x;return r}
+function nextRank(kills){for(const x of RANKS)if(kills<x.min)return x;return null}
+let RANK_NAME=rankOf(STAT.totalKills).name;
+const ACH_REWARD={firstKill:20,kill100:100,kill1000:400,wave10:60,wave25:150,wave50:400,boss:200,combo10:120,
+  shield:80,archer:80,bomber:80,rich:100,skin:50,dash:60,orb:90,deaths:40,sharpen:120};
+
+// pay a reward once for every achievement that is unlocked
+const _checkAch2=checkAch;
+checkAch=function(){
+  const before=Object.keys(ACHS).length;
+  _checkAch2();
+  const after=Object.keys(ACHS);
+  if(after.length>before){
+    // rewards are granted by the achievements that were just added
+    for(const k of after){
+      if(!ACHS_PAID[k]&&ACH_REWARD[k]){ACHS_PAID[k]=1;S.coins+=ACH_REWARD[k];STAT.coinsEarned+=ACH_REWARD[k]}
+    }
+    ls.set('stickman_ach_paid',ACHS_PAID);
+  }
+  const rk=rankOf(STAT.totalKills).name;
+  if(rk!==RANK_NAME){RANK_NAME=rk;say('Promoted to '+rk+'!',2600);S.coins+=100;SFX.buy()}
+};
+let ACHS_PAID=ls.get('stickman_ach_paid',{});
+for(const k in ACHS)if(ACHS_PAID[k]===undefined)ACHS_PAID[k]=1; // achievements earned before rewards existed are already paid
+
+// HUD additions: rank and forecast
+const _hud2=hud;
+hud=function(){
+  _hud2();
+  const nk=nextRank(STAT.totalKills);
+  $('rank').textContent='Rank: '+RANK_NAME+(nk?' · next: '+nk.name+' ('+(nk.min-STAT.totalKills)+' kills)':'');
+};
+
+/* ---- wave forecast: how many of each enemy the next wave will contain ---- */
+function forecastText(){
+  const list=composition(S.wave+1);
+  const count={};for(const t of list)count[t]=(count[t]||0)+1;
+  const names={black:'Black',red:'Red',blue:'Blue',yellow:'Yellow',pink:'Pink',green:'Green',archer:'Archer',shield:'Shieldman',bomber:'Bomber',ninja:'Ninja',medic:'Medic',giant:'Giant'};
+  const parts=Object.keys(count).map(k=>count[k]+' '+(names[k]||k));
+  return parts.length?parts.join(' · '):'boss wave';
+}
+const _nextWave3=nextWave;
+nextWave=function(){
+  _nextWave3();
+  if(S.wave%50!==0)$('fore').textContent='Next wave: '+forecastText();
+  else $('fore').textContent='Boss wave';
+};
+
+/* ---- codex: stats for every enemy, sword and power-up ---- */
+function renderCodex(){
+  const B=$('codexBody');B.innerHTML='';
+  const h=(t)=>{const e=document.createElement('h3');e.textContent=t;e.style.cssText='margin:16px 0 6px;font-size:15px;text-align:left';B.appendChild(e)};
+  const row=(a,b)=>{const e=document.createElement('p');e.className='note';e.style.cssText='margin:4px 0;text-align:left';e.innerHTML='<b>'+a+'</b> — '+b;B.appendChild(e)};
+  h('Enemies');
+  for(const k of Object.keys(TYPES)){
+    const t=TYPES[k];
+    const extra=[t.ranged?'shoots arrows from range':'',t.shield?'takes 65% less damage from the front':'',t.bomber?'explodes when it touches you':'',t.ninja?'teleports behind you every few seconds':'',t.medic?'heals nearby enemies every 4 seconds':'',t.giant?'huge, slow and tough':'',t.sz&&t.sz>1&&!t.giant?'large':''].filter(Boolean).join(', ');
+    row(t.name+' ('+k+')','HP '+t.hp+' · damage '+t.dmg+' · speed '+t.spd+(extra?' · '+extra:''));
+  }
+  h('Swords');
+  for(const k of Object.keys(SWORDS)){
+    const s=SWORDS[k];
+    row(s.name,'damage '+s.dmg+' · reach '+s.range+(s.price?' · price '+s.price:'')+(k==='venom'?' · poisons, stacks up to 3':'')+(k==='ice'?' · slows enemies for 3 seconds':'')+(k==='fire'?' · sets enemies on fire':'')+(k==='lightning'?' · 10% chance to one-tap':'')+(k==='plasma'?' · very long reach':''));
+  }
+  h('Power-up orbs');
+  for(const k of Object.keys(ORB_TYPES))row(k,ORB_TYPES[k].name);
+  h('Modes');
+  for(const k of Object.keys(MODES)){const m=MODES[k];row(m.name,'HP '+m.hpMax+' · damage taken x'+m.takeMult+' · coins x'+m.coinMult)}
+}
+$('bCodex')&&($('bCodex').onclick=()=>{renderCodex();$('codexOv').classList.add('on')});
+$('codexClose')&&($('codexClose').onclick=()=>$('codexOv').classList.remove('on'));
+
+/* ---- a rank and reward summary inside the trophies overlay ---- */
+const _renderTrophies3=renderTrophies;
+renderTrophies=function(){
+  _renderTrophies3();
+  const B=$('trBody');
+  const nk=nextRank(STAT.totalKills);
+  const e=document.createElement('p');e.className='note';e.style.marginTop='8px';
+  e.textContent='Rank: '+RANK_NAME+(nk?' (next: '+nk.name+' at '+nk.min+' kills)':' (max rank)')+' · Achievement rewards claimed: '+Object.keys(ACHS_PAID).filter(k=>ACHS_PAID[k]).length;
+  B.appendChild(e);
+};
+
+/* ================= EXTENSION 5: drone companion, wave chests, run summary, hounds, daily login ================= */
+TYPES.hound={name:'Hound',hp:35,dmg:5,spd:230,range:40,coin:3,color:'#8d6e63',hound:true};
+const _makeEnemy3=makeEnemy;
+makeEnemy=function(type,side){
+  const e=_makeEnemy3(type,side);
+  e.hound=!!TYPES[type].hound;
+  return e;
+};
+const _comp2=composition;
+composition=function(w){
+  const list=_comp2(w);
+  if(w>=6){let c=0;for(let i=0;i<list.length;i++){if(list[i]==='green'||list[i]==='black'){c++;if(c%5===0)list[i]='hound'}}}
+  return list;
+};
+
+/* ---- drone companion: bought in the Skins tab, shoots the nearest enemy ---- */
+const DRONE={owned:!!ls.get('stickman_drone',false),on:!!ls.get('stickman_drone_on',false),t:0,beam:0,target:null};
+const DRONE_PRICE=700;
+function saveDrone(){ls.set('stickman_drone',DRONE.owned);ls.set('stickman_drone_on',DRONE.on)}
+function renderGear(L){
+  const p=price(DRONE_PRICE);
+  if(!DRONE.owned){
+    L.appendChild(btn('Buy Drone companion - '+p+' coins',S.coins<p,()=>{
+      if(S.coins>=p){S.coins-=p;DRONE.owned=true;DRONE.on=true;saveDrone();SFX.buy();say('Drone online!',1800);renderShop()}
+    }));
+  }else{
+    L.appendChild(btn(DRONE.on?'Drone: ON (click to turn off)':'Drone: OFF (click to turn on)',false,()=>{DRONE.on=!DRONE.on;saveDrone();renderShop()}));
+  }
+  const n=document.createElement('p');n.className='note';n.textContent='The drone fires at the nearest enemy every 1.6 seconds during a fight.';L.appendChild(n);
+}
+const _renderSkins2=renderSkins;
+renderSkins=function(L){
+  _renderSkins2(L);
+  renderGear(L);
+};
+function updateDrone(dt){
+  if(!DRONE.owned||!DRONE.on||S.phase!=='fight'||S.dead)return;
+  DRONE.t+=dt;DRONE.beam=Math.max(0,DRONE.beam-dt*3);
+  if(DRONE.t<1.6)return;
+  DRONE.t=0;
+  let best=null,bd=1e9;
+  for(const e of E){if(e.dead)continue;const d=Math.abs(e.x-P.x);if(d<420&&d<bd){bd=d;best=e}}
+  if(!best)return;
+  DRONE.target=best;DRONE.beam=1;
+  best.hp-=Math.round(8*mult().dealMult*(S.rage>0?2:1));
+  best.flash=.08;floatText(best.x,GY-80*best.sz,'8','#9ef');
+  burst(best.x,GY-40*best.sz,'#9ef',6);
+  if(best.hp<=0)killEnemy(best);
+}
+function drawDrone(){
+  if(!DRONE.owned||!DRONE.on)return;
+  const dx=P.x+Math.sin(T*2.2)*26,dy=GY-118+Math.cos(T*3.1)*6;
+  ctx.save();ctx.fillStyle='#37474f';ctx.strokeStyle='#9ef';ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(dx,dy,9,0,TAU);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#9ef';ctx.beginPath();ctx.arc(dx,dy,3,0,TAU);ctx.fill();
+  if(DRONE.beam>0&&DRONE.target&&!DRONE.target.dead){
+    ctx.globalAlpha=DRONE.beam;ctx.strokeStyle='#9ef';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(dx,dy);ctx.lineTo(DRONE.target.x,GY-40*DRONE.target.sz);ctx.stroke();
+  }
+  ctx.restore();
+}
+const _draw2=draw;
+draw=function(){_draw2();drawDrone()};
+
+/* ---- wave chests: when a wave is cleared from wave 5 on, open a chest ---- */
+let CHEST_PREV='idle';
+const _update3=update;
+update=function(dt){
+  _update3(dt);
+  updateDrone(dt);
+  if(CHEST_PREV!==S.phase){
+    if(CHEST_PREV==='fight'&&S.phase==='break'&&S.wave>=5)openChest();
+    CHEST_PREV=S.phase;
+  }
+};
+let CHESTS=ls.get('stickman_chests',0);
+function openChest(){
+  const r=Math.random();
+  CHESTS++;ls.set('stickman_chests',CHESTS);
+  if(r<.6){const c=Math.round((50+S.wave*6)*mult().coinMult);S.coins+=c;say('Chest: +'+c+' coins',2000);STAT.coinsEarned+=c}
+  else if(r<.85){ORBS.push({type:Object.keys(ORB_TYPES)[Math.floor(Math.random()*3)],x:P.x+(Math.random()-.5)*60,y:GY-120,vy:-200,life:14});say('Chest: a power-up orb!',2000)}
+  else{S.coins+=200;say('Chest: a rare find! +200 coins',2400)}
+  ls.set('stickman_stats',STAT);
+}
+const _resetRunChest=resetRun;
+resetRun=function(){
+  CHEST_PREV='idle';RUN_START_COINS=S.coins;RUN_START_TIME=Date.now();RUN_COMBO=0;
+  _resetRunChest();
+};
+let RUN_START_COINS=0,RUN_START_TIME=Date.now(),RUN_COMBO=0;
+const _killEnemy3=killEnemy;
+killEnemy=function(e){_killEnemy3(e);RUN_COMBO=Math.max(RUN_COMBO,comboN)};
+
+/* ---- run summary on the death screen ---- */
+const _die2=die;
+die=function(){
+  const secs=Math.floor((Date.now()-RUN_START_TIME)/1000);
+  const earned=Math.max(0,Math.floor(S.coins-RUN_START_COINS));
+  _die2();
+  const g=$('goText');
+  const sum=document.createElement('div');
+  sum.style.cssText='margin-top:10px;font-size:14px;opacity:.9;text-align:left;background:#ffffff0d;border-radius:10px;padding:10px 12px;line-height:1.6';
+  sum.innerHTML='Run time: '+Math.floor(secs/60)+'m '+(secs%60)+'s<br>Best combo this run: '+RUN_COMBO+'<br>Coins now: '+Math.floor(S.coins)+(earned?' (+'+earned+' this run)':'')+'<br>Rank: '+RANK_NAME+'<br>Chests opened total: '+CHESTS;
+  g.appendChild(sum);
+};
+
+/* ---- daily login bonus: the first time you play each day ---- */
+const LOGIN=ls.get('stickman_login',{day:'',streak:0});
+function claimLogin(){
+  if(LOGIN.day===DAY())return;
+  const yesterday=(()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()})();
+  LOGIN.streak=LOGIN.day===yesterday?LOGIN.streak+1:1;
+  LOGIN.day=DAY();ls.set('stickman_login',LOGIN);
+  const bonus=Math.min(7,LOGIN.streak)*50;
+  S.coins+=bonus;STAT.coinsEarned+=bonus;
+  setTimeout(()=>say('Daily login: day '+LOGIN.streak+' streak · +'+bonus+' coins',3000),500);
+}
+claimLogin();
+
+/* ================= EXTENSION 6: bestiary, extra achievements, slow motion, music styles ================= */
+let BEAST=ls.get('stickman_beast',{});
+function beastAdd(type){BEAST[type]=(BEAST[type]||0)+1;ls.set('stickman_beast',BEAST)}
+const BEAST_ACH={
+  beast_black:{name:'Black Belt',desc:'Defeat 100 Black stickmen',k:'black',n:100},
+  beast_red:  {name:'Red Alert',desc:'Defeat 100 Red stickmen',k:'red',n:100},
+  beast_hound:{name:'Good Boy',desc:'Defeat 50 Hounds',k:'hound',n:50},
+  beast_ninja:{name:'Shadow Hunter',desc:'Defeat 30 Ninjas',k:'ninja',n:30},
+  beast_medic:{name:'Doctor Who?',desc:'Defeat 20 Medics',k:'medic',n:20},
+  beast_giant:{name:'Giant Slayer',desc:'Defeat 10 Giants',k:'giant',n:10},
+  beast_all:  {name:'Completionist',desc:'Defeat at least 10 of every enemy type',all:true,n:10}
+};
+for(const k in BEAST_ACH){ACH[k]={name:BEAST_ACH[k].name,desc:BEAST_ACH[k].desc,test:s=>{
+  const B=s.beast||{};
+  if(BEAST_ACH[k].all)return Object.keys(TYPES).every(t=>(B[t]||0)>=BEAST_ACH[k].n);
+  return (B[BEAST_ACH[k].k]||0)>=BEAST_ACH[k].n;
+}}}
+ACH_REWARD.beast_black=120;ACH_REWARD.beast_red=120;ACH_REWARD.beast_hound=100;ACH_REWARD.beast_ninja=120;
+ACH_REWARD.beast_medic=100;ACH_REWARD.beast_giant=200;ACH_REWARD.beast_all=500;
+
+// feed the bestiary from the kill wrapper and let achievements see it
+const _killEnemy4=killEnemy;
+killEnemy=function(e){
+  if(e.dead)return;
+  const type=e.type;
+  _killEnemy4(e);
+  if(e.dead){beastAdd(type)}
+  checkAchBeast();
+};
+function checkAchBeast(){
+  const s=Object.assign({},STAT,{totalKills:STAT.totalKills,best:S.best,kills:S.kills,beast:BEAST});
+  let got=false;
+  for(const k in ACH){if(!ACHS[k]&&ACH[k].test(s)){ACHS[k]=Date.now();got=true;say('🏆 Achievement: '+ACH[k].name,2600)}}
+  if(got)ls.set('stickman_ach',ACHS);
+}
+
+// slow motion when a boss falls
+let SLOW=0;
+const _update4=update;
+update=function(dt){
+  const k=SLOW>0?.45:1;
+  SLOW=Math.max(0,SLOW-dt);
+  _update4(dt*k);
+};
+const _killEnemy5=killEnemy;
+killEnemy=function(e){
+  const wasBoss=e.boss&&!e.dead;
+  _killEnemy5(e);
+  if(wasBoss&&e.dead){SLOW=1.2;shake=Math.max(shake,SET.shake?.6:0);say('BOSS DOWN!',1800)}
+};
+
+// music styles: pick in Records & Settings
+const MUSIC_STYLES={
+  bright:{name:'Bright',scale:[220,262,294,330,392,440],wave:'triangle',vol:.018},
+  dark:  {name:'Dark',  scale:[110,123,131,147,165,175],wave:'sawtooth',vol:.008},
+  chill: {name:'Chill', scale:[196,220,247,294,330,392],wave:'sine',vol:.02}
+};
+let MUSIC_STYLE=ls.get('stickman_music_style','bright');
+function musicNote(){
+  if(!AC||S.phase!=='fight'||isPaused()||S.dead)return;
+  const st=MUSIC_STYLES[MUSIC_STYLE]||MUSIC_STYLES.bright;
+  const n=st.scale[(Math.floor(T*2)+S.wave)%st.scale.length];
+  tone(n,.45,st.wave,st.vol,n*.995);
+  if(Math.floor(T*2)%4===0)tone(n/2,.8,'sine',st.vol*1.1,n/2);
+}
+const _renderRecords3=renderRecords;
+renderRecords=function(){
+  _renderRecords3();
+  const B=$('setBody');
+  const h=document.createElement('h3');h.textContent='Music style';h.style.cssText='margin:16px 0 6px;font-size:15px;text-align:left';B.appendChild(h);
+  for(const k of Object.keys(MUSIC_STYLES)){
+    const b=btn(MUSIC_STYLES[k].name+(MUSIC_STYLE===k?' (selected)':''),false,()=>{MUSIC_STYLE=k;ls.set('stickman_music_style',k);renderRecords()});
+    b.style.textAlign='left';B.appendChild(b);
+  }
+  const h2=document.createElement('h3');h2.textContent='Kills by enemy type';h2.style.cssText='margin:16px 0 6px;font-size:15px;text-align:left';B.appendChild(h2);
+  const max=Math.max(1,...Object.keys(TYPES).map(t=>BEAST[t]||0));
+  for(const t of Object.keys(TYPES)){
+    const v=BEAST[t]||0;
+    const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px';
+    row.innerHTML='<span style="width:110px">'+TYPES[t].name+'</span><div style="flex:1;background:#0008;border-radius:4px;overflow:hidden;height:10px"><div style="height:100%;width:'+Math.round(v/max*100)+'%;background:'+(TYPES[t].color||'#39e6c3')+'"></div></div><b style="width:44px;text-align:right">'+v+'</b>';
+    B.appendChild(row);
+  }
+};
+const _renderTrophies4=renderTrophies;
+renderTrophies=function(){
+  _renderTrophies4();
+  const B=$('trBody');
+  const total=Object.values(BEAST).reduce((a,b)=>a+b,0);
+  const e=document.createElement('p');e.className='note';e.style.marginTop='8px';
+  e.textContent='Bestiary: '+Object.keys(BEAST).filter(k=>BEAST[k]>0).length+'/'+Object.keys(TYPES).length+' enemy types met · '+total+' defeated in all';
+  B.appendChild(e);
+};
+const _resetRun4=resetRun;
+resetRun=function(){SLOW=0;_resetRun4()};
+
+/* ================= EXTENSION 7: daily modifier that changes every run of the day ================= */
+const DAILY_MODS=[
+  {id:'fast',    name:'Fast enemies',   desc:'Enemies move 35% faster'},
+  {id:'archers', name:'Archer rain',    desc:'Archers join the fight from wave 3'},
+  {id:'tough',   name:'Tough skin',     desc:'Enemies have 40% more HP'},
+  {id:'cheap',   name:'Bargain day',    desc:'Every shop price is 30% lower'},
+  {id:'loose',   name:'Loose coins',    desc:'Every coin is worth double'}
+];
+function dailyModOf(){
+  let h=0;for(const ch of DAY())h=(h*31+ch.charCodeAt(0))>>>0;
+  return DAILY_MODS[h%DAILY_MODS.length];
+}
+const DAILY=dailyModOf();
+const _price0=price;
+price=function(base){
+  const p=_price0(base);
+  return DAILY.id==='cheap'?Math.max(1,Math.round(p*.7)):p;
+};
+const _mult0=mult;
+mult=function(){
+  const m=_mult0();
+  if(DAILY.id!=='loose')return m;
+  return Object.assign({},m,{coinMult:m.coinMult*2});
+};
+const _makeEnemy4=makeEnemy;
+makeEnemy=function(type,side){
+  const e=_makeEnemy4(type,side);
+  if(DAILY.id==='fast')e.spd*=1.35;
+  if(DAILY.id==='tough'&&!e.boss){e.hp*=1.4;e.maxHp*=1.4}
+  return e;
+};
+const _comp3=composition;
+composition=function(w){
+  const list=_comp3(w);
+  if(DAILY.id==='archers'&&w>=3){let c=0;for(let i=0;i<list.length;i++){if(list[i]==='black'){c++;if(c%6===0)list[i]='archer'}}}
+  return list;
+};
+const _fore2=forecastText;
+forecastText=function(){return _fore2()+(DAILY.id?' · Daily: '+DAILY.name:'')};
+
+// show the daily modifier on the records page and in trophies
+const _renderRecords4=renderRecords;
+renderRecords=function(){
+  _renderRecords4();
+  const B=$('setBody');
+  const h=document.createElement('h3');h.textContent='Today’s modifier';h.style.cssText='margin:16px 0 6px;font-size:15px;text-align:left';B.appendChild(h);
+  const p=document.createElement('p');p.className='note';p.textContent=DAILY.name+': '+DAILY.desc+'. It changes every day at midnight.';B.appendChild(p);
+};
+const _renderTrophies5=renderTrophies;
+renderTrophies=function(){
+  _renderTrophies5();
+  const B=$('trBody');
+  const p=document.createElement('p');p.className='note';p.style.marginTop='8px';
+  p.textContent='Daily modifier: '+DAILY.name+' — '+DAILY.desc;B.appendChild(p);
+};
+
+/* ================= EXTENSION 8: freeze orb and the run-stats chart ================= */
+ORB_TYPES.freeze={c:'#b3e5fc',name:'FREEZE · enemies move at 30% speed for 6s'};
+const _updateOrbs0=updateOrbs;
+updateOrbs=function(dt){
+  // the original collects rage/shield/magnet; freeze is handled here so it stays in one place
+  for(let i=ORBS.length-1;i>=0;i--){
+    const o=ORBS[i];
+    if(o.type==='freeze'&&Math.abs(P.x-o.x)<30&&Math.abs(GY-o.y)<70){S.freezeT=6;STAT.orbs++;say(ORB_TYPES.freeze.name,2000);SFX.buy();ORBS.splice(i,1)}
+  }
+  _updateOrbs0(dt);
+};
+const _update8=update;
+update=function(dt){
+  S.freezeT=Math.max(0,(S.freezeT||0)-dt);
+  for(const e of E){
+    if(e.dead)continue;
+    if(e._spd===undefined)e._spd=e.spd;
+    e.spd=S.freezeT>0?e._spd*.3:e._spd;
+  }
+  _update8(dt);
+};
+// the drop roll in the kill wrapper only knows three orbs; add freeze to it
+const _killEnemy8=killEnemy;
+killEnemy=function(e){
+  const wasDead=e.dead;
+  _killEnemy8(e);
+  if(!wasDead&&e.dead&&!e.boss&&Math.random()<.04){ORBS.push({type:'freeze',x:e.x,y:GY-70,vy:-260,life:12})}
+};
+const _renderRecords5=renderRecords;
+renderRecords=function(){
+  _renderRecords5();
+  const B=$('setBody');
+  const h=document.createElement('h3');h.textContent='Run statistics';h.style.cssText='margin:16px 0 6px;font-size:15px;text-align:left';B.appendChild(h);
+  const rows=[['Enemies defeated',STAT.totalKills],['Bosses defeated',STAT.bossKills],['Power-up orbs',STAT.orbs],['Dashes',STAT.dashes],['Sword sharpenings',STAT.sharpens],['Best combo',STAT.bestCombo],['Deaths',STAT.deaths]];
+  for(const [a,b] of rows){const p=document.createElement('p');p.className='note';p.style.cssText='margin:3px 0;display:flex;justify-content:space-between';p.innerHTML='<span>'+a+'</span><b>'+b+'</b>';B.appendChild(p)}
+};
+
+/* ================= EXTENSION 9: more achievements for the new systems ================= */
+ACH.freezer ={name:'Ice Cold',       desc:'Collect a Freeze orb',           test:s=>(s.freezes||0)>=1};
+ACH.chest   ={name:'Treasure Hunter', desc:'Open 10 wave chests',            test:s=>(s.chests||0)>=10};
+ACH.drone   ={name:'Mech Pilot',      desc:'Buy the Drone companion',        test:s=>!!s.drone};
+ACH.ranked  ={name:'Commander',       desc:'Reach the rank of Captain',      test:s=>s.totalKills>=800};
+ACH_REWARD.freezer=60;ACH_REWARD.chest=120;ACH_REWARD.drone=150;ACH_REWARD.ranked=250;
+const _freezeCount=ls.get('stickman_freezes',0);
+let FREEZES=_freezeCount;
+const _killEnemy9=killEnemy;
+killEnemy=function(e){
+  const before=ORBS.filter(o=>o.type==='freeze').length;
+  _killEnemy9(e);
+  const after=ORBS.filter(o=>o.type==='freeze').length;
+  if(after>before){FREEZES++;ls.set('stickman_freezes',FREEZES)}
+};
+const _checkAchDrone=checkAchBeast;
+checkAchBeast=function(){
+  const s=Object.assign({},STAT,{totalKills:STAT.totalKills,best:S.best,kills:S.kills,beast:BEAST,freezes:FREEZES,chests:CHESTS,drone:DRONE.owned});
+  let got=false;
+  for(const k in ACH){if(!ACHS[k]&&ACH[k].test(s)){ACHS[k]=Date.now();got=true;say('🏆 Achievement: '+ACH[k].name,2600)}}
+  if(got)ls.set('stickman_ach',ACHS);
+};
+TIPS.push('Tip: freeze orbs slow every enemy to 30% speed for 6 seconds.');
+TIPS.push('Tip: the drone companion fires at the nearest enemy every 1.6 seconds in a fight.');
+TIPS.push('Tip: every day has a modifier. Check Trophies to see today’s.');
+TIPS.push('Tip: log in every day to build your login streak for bigger bonuses.');
 
 /* ================= LOOP ================= */
 let last=performance.now();
