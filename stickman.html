@@ -122,7 +122,8 @@ const SWORDS={
   normal:   {name:'Normal Sword',   dmg:20,range:160,price:100, len:46, w:4,color:'#dfe6ee',guard:'#9a7a40',glow:null},
   fire:     {name:'Fire Sword',     dmg:20,range:160,price:500, len:46, w:4,color:'#ffb060',guard:'#7a2a00',glow:'#ff5a00'},
   super:    {name:'Super Sword',    dmg:50,range:320,price:null,len:118,w:9,color:'#111',  guard:'#333',   glow:'#b04dff'},
-  lightning:{name:'Lightning Sword',dmg:25,range:144,price:1000,len:46, w:4,color:'#c8fbff',guard:'#2a7fa0',glow:'#00c8ff'}
+  lightning:{name:'Lightning Sword',dmg:25,range:144,price:1000,len:46, w:4,color:'#c8fbff',guard:'#2a7fa0',glow:'#00c8ff'},
+  ice:      {name:'Ice Sword',      dmg:22,range:170,price:750, len:46, w:4,color:'#e6f7ff',guard:'#4aa3c8',glow:'#9be7ff'}
 };
 const ARMOR=[null,
   {name:'Leather Armor',price:250, red:.8,color:'#8b5a2b'},
@@ -135,13 +136,14 @@ const TYPES={
   blue: {name:'Blue',  hp:80, dmg:12,spd:130,range:100,coin:6, color:'#3b6cff'},
   yellow:{name:'Yellow',hp:100,dmg:15,spd:145,range:120,coin:8,color:'#ffe033'},
   pink: {name:'Pink',  hp:200,dmg:19,spd:108,range:120,coin:10,color:'#ff7ac8'},
-  super:{name:'Super', hp:500,dmg:35,spd:145,range:120,coin:100,sz:1.1,color:'#0b0b0b',glow:'#b04dff'}
+  super:{name:'Super', hp:500,dmg:35,spd:145,range:120,coin:100,sz:1.1,color:'#0b0b0b',glow:'#b04dff'},
+  green:{name:'Green Runner',hp:45,dmg:5,spd:190,range:100,coin:3,color:'#3fd17a'}
 };
 
 /* ================= STATE ================= */
 const best0=(()=>{try{return +localStorage.getItem('stickman_best')||0}catch(e){return 0}})();
 const S={mode:'normal',phase:'idle',coins:0,wave:0,hp:100,maxHp:100,regen:0,kills:0,best:best0,
-  owned:{normal:false,fire:false,super:false,lightning:false},equipped:'none',
+  owned:{normal:false,fire:false,super:false,lightning:false,ice:false},equipped:'none',
   armorOwned:[false,false,false,false],queue:[],spawnT:0,spawnN:0,breakT:0,
   hitCd:0,skipLocked:false,dead:false,keyPaused:false,fly:false};
 const P={x:0,y:0,vy:0,face:1,walk:0,onGround:true,swing:0,cool:0,hitDone:false,flash:0};
@@ -176,9 +178,10 @@ function composition(w){
   const r0=Math.min(Math.max(0,w-9),n), b0=Math.min(Math.max(0,w-19),r0), red=r0-b0;
   const y0=Math.min(Math.max(0,w-29),b0), blue=b0-y0;
   const p0=Math.min(Math.max(0,w-50),y0), yel=y0-p0, pink=p0;
-  const black=n-red-blue-yel-pink;
+  const grn=w>=5?Math.min(n-red-blue-yel-pink,Math.floor((w-2)/3)):0;
+  const black=n-red-blue-yel-pink-grn;
   const list=[];
-  for(const[k,c] of[['black',black],['red',red],['blue',blue],['yellow',yel],['pink',pink]])for(let i=0;i<c;i++)list.push(k);
+  for(const[k,c] of[['black',black],['green',grn],['red',red],['blue',blue],['yellow',yel],['pink',pink]])for(let i=0;i<c;i++)list.push(k);
   return shuffle(list);
 }
 function makeEnemy(type,side){
@@ -197,7 +200,9 @@ function nextWave(){
   S.wave++;S.phase='fight';S.hp=Math.min(S.maxHp,S.hp+20);
   if(S.wave>S.best){S.best=S.wave;try{localStorage.setItem('stickman_best',S.best)}catch(e){}}
   if(S.wave%50===0){spawnBoss(Math.floor(S.wave/50));S.queue=[]}else S.queue=composition(S.wave);
-  S.spawnT=.5;say(S.wave%50===0?'BOSS WAVE '+S.wave:'WAVE '+S.wave,2200);
+  S.spawnT=.5;
+  if(S.wave%10===0&&S.wave%50!==0){const b=Math.round(S.wave*20*mult().coinMult);S.coins+=b;say('WAVE '+S.wave+' BONUS +'+b+' COINS',2600);return}
+  say(S.wave%50===0?'BOSS WAVE '+S.wave:'WAVE '+S.wave,2200);
 }
 function updateSpawn(dt){
   if(!S.queue.length)return;
@@ -227,6 +232,7 @@ function attackHit(){
     e.flash=.12;e.x+=Math.sign(e.x-P.x)*(e.boss?3:14);
     burst(e.x,GY-40*e.sz,'#b00000',8);
     if(S.equipped==='fire'&&!e.burn)e.burn={t:5,acc:0};
+    if(S.equipped==='ice')e.slow={t:3};
     if(e.hp<=0)killEnemy(e);
   }
   if(hit){SFX.hit();shake=Math.max(shake,.15)}
@@ -265,7 +271,9 @@ function updateEnemies(dt){
     if(e.dead)continue;
     const dx=P.x-e.x,d=Math.abs(dx);
     e.face=dx>=0?1:-1;
-    if(d>(e.boss?90:34*e.sz)){e.x+=Math.sign(dx)*e.spd*dt;e.walk+=dt*e.spd*.12}
+    if(e.slow){e.slow.t-=dt;if(e.slow.t<=0)e.slow=null}
+    const sl=e.slow?.5:1;
+    if(d>(e.boss?90:34*e.sz)){e.x+=Math.sign(dx)*e.spd*sl*dt;e.walk+=dt*e.spd*sl*.12}
     e.flash=Math.max(0,e.flash-dt);e.atk=Math.max(0,e.atk-dt);
     if(e.burn){
       e.burn.acc+=dt;
@@ -319,7 +327,7 @@ function update(dt){
 function resetRun(){
   const m=mult();
   S.hp=S.maxHp=m.hpMax;S.regen=0;S.coins=0;S.kills=0;S.wave=0;S.dead=false;S.fly=S.fly;
-  S.owned={normal:false,fire:false,super:false,lightning:false};S.equipped='none';
+  S.owned={normal:false,fire:false,super:false,lightning:false,ice:false};S.equipped='none';
   S.armorOwned=[false,false,false,false];S.queue=[];S.spawnN=0;S.hitCd=0;S.skipLocked=false;S.keyPaused=false;
   E.length=0;COINS.length=0;PARTS.length=0;
   P.x=W/2;P.y=GY;P.vy=0;P.onGround=true;P.swing=0;P.cool=0;P.hitDone=false;P.flash=0;
@@ -355,7 +363,7 @@ function openDev(){
 }
 function openEm(){
   const L=$('emList');L.innerHTML='';
-  for(const[k,label]of[['black','Black'],['red','Red'],['blue','Blue'],['yellow','Yellow'],['pink','Pink'],['super','Super'],['boss','Boss']]){
+  for(const[k,label]of[['black','Black'],['green','Green Runner'],['red','Red'],['blue','Blue'],['yellow','Yellow'],['pink','Pink'],['super','Super'],['boss','Boss']]){
     const b=document.createElement('button');b.className='small';b.textContent=label;
     b.onclick=()=>{spawnType(k);$('emPanel').classList.remove('on')};L.appendChild(b);
   }
@@ -407,7 +415,7 @@ function renderShop(){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===curTab));
   $('shopCoins').textContent='Coins: '+Math.floor(S.coins)+'   ·   '+mult().name+' prices';
   if(curTab==='sw'){
-    for(const k of['normal','fire','lightning']){
+    for(const k of['normal','fire','lightning','ice']){
       const sw=SWORDS[k],p=price(sw.price),own=S.owned[k];
       L.appendChild(btn(own?sw.name+(S.equipped===k?' (equipped)':' (owned, click to equip)'):sw.name+' - '+p+' coins',!own&&S.coins<p,()=>{
         if(own){equip(k);renderShop();return}
@@ -431,7 +439,7 @@ function renderShop(){
 function renderSwords(){
   const L=$('swList');L.innerHTML='';
   L.appendChild(btn('No Sword'+(S.equipped==='none'?' (equipped)':''),false,()=>{equip('none');$('swOv').classList.remove('on')}));
-  for(const k of['normal','fire','super','lightning'])if(S.owned[k])
+  for(const k of['normal','fire','super','lightning','ice'])if(S.owned[k])
     L.appendChild(btn(SWORDS[k].name+(S.equipped===k?' (equipped)':''),false,()=>{equip(k);$('swOv').classList.remove('on')}));
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{curTab=t.dataset.tab;renderShop()});
@@ -453,6 +461,8 @@ function drawSky(){
   ctx.fillStyle='#fff';
   for(const[sx,sy,r]of STARS){ctx.globalAlpha=.5+.5*Math.sin(T*2+sx*40);ctx.beginPath();ctx.arc(sx*W,sy*GY,r*.6,0,TAU);ctx.fill()}
   ctx.globalAlpha=1;
+  ctx.fillStyle='rgba(200,215,255,.12)';
+  for(let i=0;i<5;i++){const cx=((T*12+i*W/4.5)%(W+260))-130,cy=H*(.08+.07*(i%3));ctx.beginPath();ctx.ellipse(cx,cy,70+i*12,16+(i%2)*6,0,0,TAU);ctx.fill()}
   const mx=W*.82,my=H*.14;
   ctx.fillStyle='rgba(180,200,255,.15)';ctx.beginPath();ctx.arc(mx,my,70,0,TAU);ctx.fill();
   ctx.fillStyle='#e8eeff';ctx.beginPath();ctx.arc(mx,my,34,0,TAU);ctx.fill();

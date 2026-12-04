@@ -658,21 +658,29 @@ reg({id:'chatbot',name:'XenBot',genre:'Chatbot',emoji:'💬',tag:'app',dom:true,
  thumb(g){g.fillStyle='#0b1020';g.fillRect(0,0,900,560);const bub=(x,y,w,c)=>{g.fillStyle=c;g.beginPath();g.moveTo(x,y);g.arcTo(x+w,y,x+w,y+70,16);g.arcTo(x+w,y+70,x,y+70,16);g.arcTo(x,y+70,x,y,16);g.arcTo(x,y,x+w,y,16);g.fill()};bub(120,150,360,'#1d2b48');bub(430,260,350,'#2bb89a');bub(120,370,300,'#1d2b48');g.fillStyle='#39e6c3';g.font='900 46px system-ui';g.textAlign='left';g.fillText('XenBot 💬',120,100)},
  make(api){const dom=api.dom;let name=localStorage.getItem('xen_bot_name')||'';
   dom.innerHTML=`<div style="position:absolute;inset:0;display:flex;flex-direction:column;background:#0b1020;font:15px system-ui">
-   <div style="padding:14px 18px;border-bottom:1px solid #ffffff14;font:800 18px system-ui;color:#39e6c3">💬 XenBot <span style="color:#6b7a99;font:600 12px system-ui">· offline buddy</span></div>
+   <div style="padding:14px 18px;border-bottom:1px solid #ffffff14;font:800 18px system-ui;color:#39e6c3;display:flex;align-items:center;gap:10px">💬 XenBot <span style="color:#6b7a99;font:600 12px system-ui">· offline buddy</span><span style="flex:1"></span><button id="xbClear" style="background:#182238;color:#8da0c0;border:1px solid #ffffff20;border-radius:999px;padding:6px 12px;font:700 12px system-ui;cursor:pointer">Clear chat</button></div>
    <div id="xbMsgs" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px"></div>
    <div style="display:flex;gap:8px;padding:12px;border-top:1px solid #ffffff14">
     <input id="xbIn" placeholder="Type a message…" autocomplete="off" style="flex:1;background:#121a2e;border:1px solid #ffffff20;border-radius:999px;color:#eee;padding:12px 18px;font:15px system-ui;outline:none">
     <button id="xbSend" style="background:#39e6c3;color:#071018;border:0;border-radius:999px;padding:0 22px;font:800 14px system-ui;cursor:pointer">Send</button>
    </div></div>`;
   const msgs=dom.querySelector('#xbMsgs'),input=dom.querySelector('#xbIn'),send=dom.querySelector('#xbSend');
-  function add(txt,who){const b=document.createElement('div');const me=who==='me';
+  let log=[];try{log=JSON.parse(localStorage.getItem('xen_bot_log'))||[]}catch(e){log=[]}
+  function saveLog(){try{localStorage.setItem('xen_bot_log',JSON.stringify(log.slice(-80)))}catch(e){}}
+  function bubble(txt,who){const b=document.createElement('div');const me=who==='me';
    b.style.cssText=`max-width:75%;padding:10px 14px;border-radius:14px;line-height:1.45;white-space:pre-wrap;align-self:${me?'flex-end':'flex-start'};background:${me?'#2bb89a':'#1d2b48'};color:${me?'#042019':'#dfe8f5'}`;
-   b.textContent=txt;msgs.appendChild(b);msgs.scrollTop=msgs.scrollHeight;beep(me?520:760,.05,'sine',.03,me?700:1000)}
+   b.textContent=txt;msgs.appendChild(b);msgs.scrollTop=msgs.scrollHeight;return b}
+  function add(txt,who,silent){log.push({t:txt,w:who});saveLog();bubble(txt,who);if(!silent)beep(who==='me'?520:760,.05,'sine',.03,who==='me'?700:1000)}
   const pick=a=>a[Math.floor(R()*a.length)];
-  const jokes=['Why did the zombie skip school? He felt rotten!','I told my computer I needed a break — now it won’t stop sending me KitKats.','Why was the JavaScript developer sad? Because he didn’t Node how to Express himself.','What do you call a dinosaur that codes? A Megabyte-saurus!','Why did the gamer bring a ladder? To reach the next level!'];
-  const facts=['XEN GAMES has 25 games packed into a few tiny files.','Dead Wave is a full 3D zombie shooter running right in your browser.','The whole arcade saves your high scores on your own device.','You can build turrets in Iron Line and race laps in Night Circuit.','Light Cycles and Duel are both two-player on one keyboard!'];
+  const jokes=['Why did the zombie skip school? He felt rotten!','Why do zombies make bad teammates? They always lose their heads!','How does a stickman fight? One hit at a time!','What did the wordle say to the player? You really got me that time!','I told my computer I needed a break — now it won’t stop sending me KitKats.','Why was the JavaScript developer sad? Because he didn’t Node how to Express himself.','What do you call a dinosaur that codes? A Megabyte-saurus!','Why did the gamer bring a ladder? To reach the next level!'];
+  const facts=['Stickman Wars throws a boss at you every 50 waves.','Wordle has a Daily puzzle: the same word for everyone, one try per day.','Wordle’s Hard mode makes you use every hint you have revealed.','Zombie Defense has 16 maps and a 2-player co-op mode.','Adventure Quest lets you prestige for permanent bonuses.','Dead Wave has a full story mode: escape the reactor, floor by floor.','The whole arcade saves your high scores on your own device.'];
   function calc(t){let m=t.replace(/×/g,'*').replace(/÷/g,'/').replace(/\bdivided by\b|\bdivide\b|\bover\b/g,'/').replace(/\bmultiplied by\b|\btimes\b|\btime\b|\bx\b/g,'*').replace(/\bplus\b|\badd\b|\band\b/g,'+').replace(/\bminus\b|\bsubtract\b|\bless\b/g,'-');m=m.replace(/[^0-9+\-*/.() ]/g,'').trim();if(!m||!/[0-9]/.test(m)||!/[+\-*/]/.test(m))return null;try{if(/^[0-9+\-*/.() ]+$/.test(m)){const v=Function('"use strict";return('+m+')')();if(typeof v==='number'&&isFinite(v))return m+' = '+(Math.round(v*1e6)/1e6)}}catch(e){}return null}
   function reply(raw){const t=raw.toLowerCase().trim();const c=calc(t);if(c)return c;
+   if(/\b(flip|coin)\b/.test(t))return pick(['Heads! 🪙','Tails! 🪙']);
+   if(/\b(dice|die|roll)\b/.test(t))return'🎲 You rolled a '+(1+Math.floor(R()*6))+'!';
+   const rn=t.match(/(?:random|pick)\D*?(\d+)\D+?(\d+)/);if(rn){const a=+rn[1],b=+rn[2],lo=Math.min(a,b),hi=Math.max(a,b);return'Random pick: '+(lo+Math.floor(R()*(hi-lo+1)))+' 🎯'}
+   const rv=raw.match(/^reverse\s+(.+)/i);if(rv)return[...rv[1]].reverse().join('');
+   if(/\b(quote|inspire|motivat)/.test(t))return pick(['"Make it work, make it right, make it fast." — Kent Beck','"Any fool can write code that a computer can understand. Good programmers write code that humans can understand." — Martin Fowler','"Stay hungry, stay foolish." — Steve Jobs']);
    if(/\b(hi|hey|hello|yo|sup|hiya)\b/.test(t))return pick(['Hey'+(name?' '+name:'')+'! 👋 What’s up?','Hello there! How can I help?','Hi! Wanna hear a joke, or ask me something?']);
    if(/how are you|how r u|how are u/.test(t))return pick(['Running at a smooth 60 frames per second, thanks! You?','Feeling byte-sized and brilliant. How about you?']);
    if(/\b(my name is|i am|i'm|im)\s+[a-z]/.test(t)){const m=raw.match(/\b(?:my name is|i am|i'm|im)\s+([a-z]+)/i);if(m){name=m[1].replace(/^./,x=>x.toUpperCase());localStorage.setItem('xen_bot_name',name);return'Nice to meet you, '+name+'! I’ll remember that. 😊'}}
@@ -689,9 +697,15 @@ reg({id:'chatbot',name:'XenBot',genre:'Chatbot',emoji:'💬',tag:'app',dom:true,
    if(/help|what can you/.test(t))return'Try: a math problem (like 12*8), "tell me a joke", "my name is ___", "what time is it", or just chat!';
    if(/\?$/.test(raw))return pick(['Good question! I’m just a simple bot, but I’d guess… yes? 😄','Hmm, I’m not totally sure, but I like where your head’s at.']);
    return pick(['Interesting! Tell me more.','Ha, nice. Ask me for a joke or try some math!','I’m a simple offline bot, but I’m listening. 🙂','Got it. Want to hear a fun fact about XEN GAMES?'])}
-  function sendMsg(){const v=input.value.trim();if(!v)return;add(v,'me');input.value='';setTimeout(()=>add(reply(v),'bot'),250+R()*300)}
+  let busy=false;
+  function sendMsg(){const v=input.value.trim();if(!v||busy)return;add(v,'me');input.value='';busy=true;
+   const typing=bubble('…','bot');typing.style.opacity='.6';
+   setTimeout(()=>{typing.remove();add(reply(v),'bot');busy=false;input.focus()},350+R()*450)}
   send.onclick=sendMsg;input.addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg()});
-  setTimeout(()=>{add((name?'Welcome back, '+name+'! ':'Hi, I’m XenBot! 💬 ')+'Ask me anything, or type "help".','bot');input.focus()},100);
+  dom.querySelector('#xbClear').onclick=()=>{log=[];saveLog();msgs.innerHTML='';greet()};
+  function greet(){add((name?'Welcome back, '+name+'! ':'Hi, I’m XenBot! 💬 ')+'Ask me anything, or type "help".','bot',true)}
+  if(log.length){for(const m of log)bubble(m.t,m.w);msgs.scrollTop=msgs.scrollHeight}else greet();
+  setTimeout(()=>input.focus(),100);
  }});
 
 /* ---- 25. DESKTOP OS: XenOS ---- */
@@ -700,7 +714,8 @@ reg({id:'xenos',name:'XenOS',genre:'Desktop Simulator',emoji:'🖥️',tag:'app'
  thumb(g){g.fillStyle='#16306a';g.fillRect(0,0,900,560);for(let i=0;i<30;i++){g.fillStyle='rgba(255,255,255,.05)';g.beginPath();g.arc(R()*900,R()*480,R()*120,0,TAU);g.fill()}
   const w=(x,y,ww,hh,t)=>{g.fillStyle='#0c1424';g.fillRect(x,y,ww,hh);g.fillStyle='#1f2b45';g.fillRect(x,y,ww,26);g.fillStyle='#ff5f57';g.beginPath();g.arc(x+14,y+13,5,0,TAU);g.fill();g.fillStyle='#39e6c3';g.font='700 13px system-ui';g.textAlign='left';g.fillText(t,x+30,y+17)};
   w(120,110,340,220,'Terminal');w(430,210,320,230,'Paint');g.fillStyle='#0a1230';g.fillRect(0,512,900,48);g.fillStyle='#39e6c3';g.fillRect(16,520,80,32);g.fillStyle='#071018';g.font='800 14px system-ui';g.fillText('Start',36,541)},
- make(api){const dom=api.dom;let z=10;const timers=[],docHandlers=[];
+ make(api){const dom=api.dom;let z=10;const timers=[],docHandlers=[],t0=Date.now();
+  const WALLS={Aurora:'radial-gradient(900px 500px at 70% 10%,#20418c,#0d1b3a 70%)',Sunset:'linear-gradient(160deg,#ff7a59,#7b2d8e 60%,#1b0f3a)',Forest:'linear-gradient(160deg,#1f6b4a,#0c2a22)',Slate:'linear-gradient(160deg,#3a4558,#141a26)'};
   dom.innerHTML=`<div id="dk" style="position:absolute;inset:0;background:radial-gradient(900px 500px at 70% 10%,#20418c,#0d1b3a 70%);overflow:hidden">
    <div id="icons" style="position:absolute;top:16px;left:16px;display:flex;flex-direction:column;gap:18px"></div>
    <div id="wins" style="position:absolute;inset:0 0 48px 0"></div>
@@ -730,6 +745,7 @@ reg({id:'xenos',name:'XenOS',genre:'Desktop Simulator',emoji:'🖥️',tag:'app'
    const mv=e=>{if(!drag)return;win.style.left=clamp(e.clientX-dx,-w+60,wins.clientWidth-40)+'px';win.style.top=clamp(e.clientY-dy,0,wins.clientHeight-30)+'px'};
    const up=()=>drag=false;document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);docHandlers.push(['pointermove',mv],['pointerup',up]);
    build(body);focusWin(win);return win}
+  try{const sv=localStorage.getItem('xenos_wall');if(WALLS[sv])dom.querySelector('#dk').style.background=WALLS[sv]}catch(e){}
   // ---- apps ----
   function appTerminal(body){body.style.background='#05070e';const out=mk('div','padding:10px;font:13px ui-monospace,monospace;color:#8df0c0;white-space:pre-wrap;height:calc(100% - 34px);overflow:auto');
    const row=mk('div','display:flex;align-items:center;gap:6px;padding:6px 10px;border-top:1px solid #ffffff14');
@@ -737,19 +753,38 @@ reg({id:'xenos',name:'XenOS',genre:'Desktop Simulator',emoji:'🖥️',tag:'app'
    row.appendChild(ps);row.appendChild(inp);body.appendChild(out);body.appendChild(row);
    const pr=t=>{out.textContent+=t+'\n';out.scrollTop=out.scrollHeight};
    pr('XenOS Terminal v1.0 — type "help"');
-   const cmds={help:()=>pr('Commands: help, about, echo <text>, date, games, joke, clear, whoami, matrix'),about:()=>pr('XenOS — a toy desktop inside XEN GAMES. 100% browser, 0% real.'),
+   const cmds={help:()=>pr('Commands: help, about, echo <text>, date, ls, neofetch, uptime, games, joke, fortune, whoami, matrix, sudo, clear'),about:()=>pr('XenOS — a toy desktop inside XEN GAMES. 100% browser, 0% real.'),
     date:()=>pr(new Date().toString()),whoami:()=>pr('player@xen-games'),games:()=>pr('Open the Games app from the desktop to launch '+GAMES.length+' games!'),
-    joke:()=>pr('Why do programmers prefer dark mode? Because light attracts bugs.'),clear:()=>out.textContent='',
+    joke:()=>pr('Why do programmers prefer dark mode? Because light attracts bugs.'),ls:()=>pr('Desktop  Documents  Games  Music  notes.txt'),uptime:()=>pr('up '+Math.floor((Date.now()-t0)/60000)+' min'),neofetch:()=>pr('       _____      player@xen-games\n      |  X  |     OS: XenOS 1.0\n      |_____|     Shell: xen$\n                  Games: '+GAMES.length+'\n                  Theme: '+(localStorage.getItem('xenos_wall')||'Aurora')),fortune:()=>pr(['Ship it.','Tabs or spaces? Yes.','Your next high score is close.','Save often.'][Math.floor(Math.random()*4)]),sudo:()=>pr('Nice try. You are not in the sudoers file. This incident will be reported 😏'),rm:()=>pr('rm: refusing. Nothing on this desktop is real anyway.'),clear:()=>out.textContent='',
     matrix:()=>{let n=0;const iv=setInterval(()=>{pr(Array.from({length:40},()=>String.fromCharCode(33+Math.random()*90|0)).join(''));if(++n>12)clearInterval(iv)},60);timers.push(iv)}};
-   inp.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=inp.value.trim();inp.value='';if(!v)return;pr('xen$ '+v);const[c,...a]=v.split(' ');if(c==='echo')pr(a.join(' '));else if(cmds[c])cmds[c]();else pr('command not found: '+c+' (try "help")')});
+   const hist=[];let hi=0;inp.addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();if(!hist.length)return;hi=Math.max(0,Math.min(hist.length,hi+(e.key==='ArrowUp'?-1:1)));inp.value=hist[hi]||'';return}if(e.key!=='Enter')return;const v=inp.value.trim();inp.value='';if(!v)return;hist.push(v);hi=hist.length;pr('xen$ '+v);const[c,...a]=v.split(' ');if(c==='echo')pr(a.join(' '));else if(cmds[c])cmds[c]();else pr('command not found: '+c+' (try "help")')});
    setTimeout(()=>inp.focus(),50)}
   function appPaint(body){const c=mk('canvas');c.width=360;c.height=240;c.style.cssText='display:block;background:#fff;cursor:crosshair;width:100%';const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,360,240);
-   const bar=mk('div','display:flex;gap:6px;padding:8px;background:#0c1424;flex-wrap:wrap');let col='#111';['#111','#ff4d6d','#ffb24d','#ffe14d','#39e6c3','#4da6ff','#b06dff','#fff'].forEach(cc=>{const sw=mk('button',`width:22px;height:22px;border-radius:5px;border:1px solid #fff3;background:${cc};cursor:pointer`);sw.onclick=()=>col=cc;bar.appendChild(sw)});
-   const clr=mk('button','margin-left:auto;background:#17223c;color:#cfe;border:0;border-radius:6px;padding:4px 10px;font:700 12px system-ui;cursor:pointer','Clear');clr.onclick=()=>{x.fillStyle='#fff';x.fillRect(0,0,360,240)};bar.appendChild(clr);
+   const bar=mk('div','display:flex;gap:6px;padding:8px;background:#0c1424;flex-wrap:wrap');let col='#111',brush=4;['#111','#ff4d6d','#ffb24d','#ffe14d','#39e6c3','#4da6ff','#b06dff','#fff'].forEach(cc=>{const sw=mk('button',`width:22px;height:22px;border-radius:5px;border:1px solid #fff3;background:${cc};cursor:pointer`);sw.onclick=()=>col=cc;bar.appendChild(sw)});
+   [[2,'S'],[4,'M'],[10,'L']].forEach(([sz,l])=>{const b=mk('button','background:#17223c;color:#cfe;border:0;border-radius:6px;padding:4px 8px;font:700 12px system-ui;cursor:pointer',l);b.onclick=()=>brush=sz;bar.appendChild(b)});const er=mk('button','background:#17223c;color:#cfe;border:0;border-radius:6px;padding:4px 8px;font:700 12px system-ui;cursor:pointer','Eraser');er.onclick=()=>col='erase';bar.appendChild(er);const clr=mk('button','margin-left:auto;background:#17223c;color:#cfe;border:0;border-radius:6px;padding:4px 10px;font:700 12px system-ui;cursor:pointer','Clear');clr.onclick=()=>{x.fillStyle='#fff';x.fillRect(0,0,360,240)};bar.appendChild(clr);
    body.appendChild(bar);body.appendChild(c);let d=false,lx,ly;const P=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*240/r.height]};
-   c.addEventListener('pointerdown',e=>{d=true;[lx,ly]=P(e)});c.addEventListener('pointermove',e=>{if(!d)return;const[px,py]=P(e);x.strokeStyle=col;x.lineWidth=4;x.lineCap='round';x.beginPath();x.moveTo(lx,ly);x.lineTo(px,py);x.stroke();lx=px;ly=py});
+   c.addEventListener('pointerdown',e=>{d=true;[lx,ly]=P(e)});c.addEventListener('pointermove',e=>{if(!d)return;const[px,py]=P(e);x.strokeStyle=col==='erase'?'#fff':col;x.lineWidth=brush;x.lineCap='round';x.beginPath();x.moveTo(lx,ly);x.lineTo(px,py);x.stroke();lx=px;ly=py});
    const up=()=>d=false;document.addEventListener('pointerup',up);docHandlers.push(['pointerup',up])}
   function appNotes(body){const ta=mk('textarea','width:100%;height:100%;box-sizing:border-box;background:#0f1830;color:#dfe8f5;border:0;padding:12px;font:14px ui-monospace;resize:none;outline:none');ta.value=localStorage.getItem('xenos_notes')||'';ta.placeholder='Type notes… they save automatically.';ta.addEventListener('input',()=>localStorage.setItem('xenos_notes',ta.value));body.appendChild(ta)}
+  function appCalc(body){body.style.background='#0a1230';body.style.padding='10px';let expr='';
+   const disp=mk('div','text-align:right;font:700 22px ui-monospace;color:#cfe;min-height:34px;margin-bottom:8px;overflow:hidden;white-space:nowrap','0');
+   const pad=mk('div','display:grid;grid-template-columns:repeat(4,1fr);gap:6px');
+   const show=()=>disp.textContent=expr||'0';
+   const OPS='=+-×÷';
+   ['C','(',')','÷','7','8','9','×','4','5','6','-','1','2','3','+','0','.','⌫','='].forEach(k=>{const op=OPS.includes(k);
+    const b=mk('button',`padding:12px 0;border:0;border-radius:8px;font:800 16px system-ui;cursor:pointer;background:${op?'#39e6c3':'#17223c'};color:${op?'#071018':'#dfe8f5'}`,k);
+    b.onclick=()=>{if(k==='C')expr='';else if(k==='⌫')expr=expr.slice(0,-1);
+     else if(k==='='){const src=expr.replace(/×/g,'*').replace(/÷/g,'/');let v=NaN;if(/^[0-9+\-*/.() ]+$/.test(src)){try{v=Function('"use strict";return('+src+')')()}catch(e){}}expr=typeof v==='number'&&isFinite(v)?String(Math.round(v*1e9)/1e9):'Error'}
+     else{if(expr==='Error')expr='';expr+=k}
+     show()};
+    pad.appendChild(b)});
+   body.appendChild(disp);body.appendChild(pad);show()}
+  function appSettings(body){body.style.padding='14px';body.style.background='#0a1230';body.style.color='#dfe8f5';
+   body.innerHTML='<div style="font:800 16px system-ui;margin-bottom:10px">Wallpaper</div>';
+   const grid=mk('div','display:grid;grid-template-columns:1fr 1fr;gap:8px');
+   for(const name of Object.keys(WALLS)){const b=mk('button',`height:64px;border:1px solid #ffffff30;border-radius:10px;background:${WALLS[name]};color:#fff;font:700 13px system-ui;cursor:pointer;text-shadow:0 1px 3px #000`,name);
+    b.onclick=()=>{dom.querySelector('#dk').style.background=WALLS[name];try{localStorage.setItem('xenos_wall',name)}catch(e){}};grid.appendChild(b)}
+   body.appendChild(grid)}
   function appClock(body){body.style.display='flex';body.style.flexDirection='column';body.style.alignItems='center';body.style.justifyContent='center';body.style.background='#0a1230';
    const t=mk('div','font:900 44px ui-monospace;color:#39e6c3'),d=mk('div','color:#9fb0cc;font:600 15px system-ui;margin-top:8px');body.appendChild(t);body.appendChild(d);
    const up=()=>{const n=new Date();t.textContent=n.toLocaleTimeString();d.textContent=n.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})};up();const iv=setInterval(up,1000);timers.push(iv)}
@@ -758,7 +793,7 @@ reg({id:'xenos',name:'XenOS',genre:'Desktop Simulator',emoji:'🖥️',tag:'app'
    <div style="font:13px ui-monospace;color:#cfe;line-height:1.8">Processor &nbsp; Imagination 9000 @ ∞ GHz<br>Memory &nbsp;&nbsp;&nbsp; 640 KB (ought to be enough)<br>Graphics &nbsp; XEN Canvas Engine<br>Games &nbsp;&nbsp;&nbsp;&nbsp; `+GAMES.length+` installed<br>Storage &nbsp;&nbsp; your browser, locally</div>`}
   function appGames(body){body.style.padding='12px';body.style.background='#0a1230';const grid=mk('div','display:grid;grid-template-columns:1fr 1fr;gap:8px');
    GAMES.filter(x=>!x.dom).forEach(gm=>{const btn=mk('button','display:flex;align-items:center;gap:8px;background:#141f3a;border:1px solid #ffffff14;color:#dfe8f5;border-radius:8px;padding:9px 10px;font:700 13px system-ui;cursor:pointer;text-align:left');btn.innerHTML=`<span style="font-size:20px">${gm.emoji}</span>${gm.name}`;btn.onclick=()=>openGame(gm);grid.appendChild(btn)});body.appendChild(grid)}
-  const APPS=[['🖥️','Terminal',()=>makeWin('Terminal',420,260,160,90,appTerminal)],['🎨','Paint',()=>makeWin('Paint',392,330,430,120,appPaint)],['📝','Notes',()=>makeWin('Notes',360,300,220,140,appNotes)],['🕐','Clock',()=>makeWin('Clock',280,200,520,220,appClock)],['🎮','Games',()=>makeWin('Games',380,360,300,90,appGames)],['ℹ️','About',()=>makeWin('About XenOS',360,260,360,170,appAbout)]];
+  const APPS=[['🧮','Calc',()=>makeWin('Calc',270,380,300,140,appCalc)],['⚙️','Settings',()=>makeWin('Settings',340,240,260,140,appSettings)],['🖥️','Terminal',()=>makeWin('Terminal',420,260,160,90,appTerminal)],['🎨','Paint',()=>makeWin('Paint',392,330,430,120,appPaint)],['📝','Notes',()=>makeWin('Notes',360,300,220,140,appNotes)],['🕐','Clock',()=>makeWin('Clock',280,200,520,220,appClock)],['🎮','Games',()=>makeWin('Games',380,360,300,90,appGames)],['ℹ️','About',()=>makeWin('About XenOS',360,260,360,170,appAbout)]];
   // desktop icons
   APPS.forEach(a=>{const ic=mk('div','width:84px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#eaf1ff;text-shadow:0 1px 3px #000');
    ic.innerHTML=`<div style="font-size:34px">${a[0]}</div><div style="font:600 12px system-ui">${a[1]}</div>`;ic.onclick=a[2];iconWrap.appendChild(ic)});

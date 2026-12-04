@@ -245,11 +245,14 @@ if(hit){S.slice();shake=Math.max(shake,.15)}}
 function buy(i){const c=price[i]();if(coins<c||(i===1&&P.hp>=100)){sfx(150,.15);return}coins-=c;
 if(i===0)curGun().a.res+=curGun().ammoN;else if(i===1)P.hp=Math.min(100,P.hp+35);else swordDmg+=15;sfx(700,.15,'sine',.06,1400)}
 function banner(t){const b=$('banner');b.textContent=t;b.style.animation='none';b.offsetWidth;b.style.animation='bn 2.2s forwards'}
-function nextWave(){wave++;toSpawn=4+wave*3;spawnT=1;breakT=4;P.hp=Math.min(100,P.hp+15);banner('WAVE '+wave)}
-function spawnZ(){const r=R(),t=wave>=5&&r<.14?2:wave>=3&&r<.4?1:0,s=[1,.92,1.5][t],a=R()*TAU,
-hue=[.24,.14,0][t],mats=[new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(hue,.4,[.38,.5,.28][t])}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(R(),.3,.25)}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.6,.3,.18)})],
-o=humanoid(...mats,true),hp=(40+wave*11)*[1,.6,4][t];o.g.scale.setScalar(s);scene.add(o.g);
-const z={o,mats,t,s,mhp:hp,p:new V(Math.cos(a)*(ARENA-3),0,Math.sin(a)*(ARENA-3)),v:new V,tw:new V,hp,sp:Math.min(4.6,(1.7+wave*.13)*[1,1.7,.65][t])*(.9+R()*.2),dmg:(8+wave*1.2)*[1,.8,2.2][t],r:.45*s,ph:R()*6,yaw:0,rise:1.2,stun:0,atk:0,cd:0,flash:0,dead:false,dt:0,spin:-1};
+// zombie types: 0 walker, 1 runner, 2 brute, 3 BOSS (every 5th wave from wave 5)
+const ZT={hue:[.24,.14,0,.02],lum:[.38,.5,.28,.3],hpx:[1,.6,4,8],spx:[1,1.7,.65,.55],dmgx:[1,.8,2.2,3],sc:[1,.92,1.5,2.3]};
+let bossPending=false;
+function nextWave(){wave++;toSpawn=4+wave*3;spawnT=1;breakT=4;P.hp=Math.min(100,P.hp+15);bossPending=wave>=5&&wave%5===0;banner(bossPending?'WAVE '+wave+' · BOSS':'WAVE '+wave)}
+function spawnZ(){const boss=bossPending;if(boss)bossPending=false;const r=R(),t=boss?3:wave>=5&&r<.14?2:wave>=3&&r<.4?1:0,s=ZT.sc[t],a=R()*TAU,
+hue=ZT.hue[t],mats=[new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(hue,.4,ZT.lum[t])}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(R(),.3,.25)}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.6,.3,.18)})],
+o=humanoid(...mats,true),hp=(40+wave*11)*ZT.hpx[t];o.g.scale.setScalar(s);scene.add(o.g);
+const z={o,mats,t,s,mhp:hp,p:new V(Math.cos(a)*(ARENA-3),0,Math.sin(a)*(ARENA-3)),v:new V,tw:new V,hp,sp:Math.min(4.6,(1.7+wave*.13)*ZT.spx[t])*(.9+R()*.2),dmg:(8+wave*1.2)*ZT.dmgx[t],r:.45*s,ph:R()*6,yaw:0,rise:1.2,stun:0,atk:0,cd:0,flash:0,dead:false,dt:0,spin:-1};
 z.yaw=Math.atan2(-z.p.x,-z.p.z);z.id=++mp.zid;zs.push(z)}
 function hurt(z,dmg,dir,head){if(z.dead)return;z.hp-=dmg;z.flash=.12;z.stun=Math.max(z.stun,.12);z.v.x+=dir.x*2;z.v.z+=dir.z*2;
 burst(new V(z.p.x,z.p.y+(head?1.7:1)*z.s,z.p.z),head?10:6,dir,5,BLOOD);sfx(140,.1,'sawtooth',.06);hmT=.25;$('hm').className='';
@@ -355,7 +358,7 @@ function mpTick(dt){
 }
 function mpClientTick(dt){mp.ctick-=dt;if(mp.ctick>0)return;mp.ctick=.1;mpSend({t:'pos',x:P.p.x,z:P.p.z,yaw:yaw,alive:P.alive},mp.hostConn)}
 function netZombie(e){
-  const t=e.t||0,s=e.s||1,mats=[new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL([.24,.14,0][t],.4,[.38,.5,.28][t])}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.1,.3,.25)}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.6,.3,.18)})];
+  const t=e.t||0,s=e.s||1,mats=[new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(ZT.hue[t],.4,ZT.lum[t])}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.1,.3,.25)}),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.6,.3,.18)})];
   const o=humanoid(...mats,true);o.g.scale.setScalar(s);scene.add(o.g);
   const z={o,mats,t,s,mhp:e.mhp,hp:e.hp,p:new V(e.x,0,e.z),tp:new V(e.x,0,e.z),tyaw:e.yaw,yaw:e.yaw,v:new V,tw:new V,r:.45*s,ph:R()*6,rise:0,stun:0,atk:0,cd:0,flash:0,dead:false,dt:0,sp:0,dmg:0,id:e.id,net:true};
   zs.push(z);return z;

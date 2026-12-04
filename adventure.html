@@ -75,7 +75,12 @@ window.stop();})();
 <script>
 const SAVE_KEY='xenAdventureV2';
 const MAX_POTIONS=3;
-const CLASSES={Sword:{bonus:5,crit:.10},Axe:{bonus:8,crit:.05},Spear:{bonus:4,crit:.20},Wand:{bonus:6,crit:.15}};
+const CLASSES={Sword:{bonus:5,crit:.10},Axe:{bonus:8,crit:.05},Spear:{bonus:4,crit:.20},Wand:{bonus:6,crit:.15},Dagger:{bonus:3,crit:.30}};
+const BOSSES=[
+  {name:'Warden of the Deep',hp:200,dmg:25,affix:'Burning'},
+  {name:'Bone Lich',hp:260,dmg:30,affix:'Vampiric'},
+  {name:'Ember Dragon',hp:330,dmg:36,affix:'Burning'}
+];
 const ENEMY_TYPES=[{name:'Goblin',hp:25,dmg:6},{name:'Skeleton',hp:35,dmg:8},{name:'Mage',hp:28,dmg:12},{name:'Knight',hp:45,dmg:7},{name:'Demon',hp:60,dmg:14}];
 const AFFIXES=['Burning','Shielded','Vampiric','Swift','Cursed'];
 const RARITY_MULT={'Low':3,'Mid':12,'Best':25,'Super Rare':500};
@@ -89,7 +94,9 @@ const ACHIEVEMENTS={
   richman:{name:'Richman',title:'Richman',money:500},
   scripter:{name:'Scripter',title:'Scripter',money:300},
   diceWin:{name:'Lucky',title:'Lucky',money:100},
-  diceLoss:{name:'Unlucky',title:'Unlucky',keys:1}
+  diceLoss:{name:'Unlucky',title:'Unlucky',keys:1},
+  weaponsmith:{name:'Weaponsmith',title:'Weaponsmith',money:200},
+  dragonSlayer:{name:'Dragonslayer',title:'Dragonslayer',money:750}
 };
 const THEMES={default:'',ember:'t-ember',frost:'t-frost',gold:'t-gold',shadow:'t-shadow'};
 const RARE_NAMES={goldenKey:'Golden Key',luckyCharm:'Lucky Charm',healthGem:'Health Gem',damageRune:'Damage Rune'};
@@ -171,6 +178,7 @@ function jobPay(){
     case'Miner':return 20;
     case'Merchant':return rnd(1,25);
     case'Warrior':return 5;
+    case'Fisher':return rnd(10,35);
     case'Richman':return 250;
     case'Scripter':return rnd(40,119);
     default:return rnd(1,50);
@@ -215,8 +223,9 @@ function enterDungeon(){
 function spawn(){
   const dl=S.dungeonLevel;
   if(D.boss&&D.room===D.total){
-    D.enemy={name:'Warden of the Deep',hp:200+dl*30,dmg:25+dl*4,affix:'Burning',boss:true};
-    log('⚠️ The Warden of the Deep rises!','warn');
+    const b=BOSSES[Math.floor(S.dungeonClears/5)%BOSSES.length];
+    D.enemy={name:b.name,hp:b.hp+dl*30,dmg:b.dmg+dl*4,affix:b.affix,boss:true};
+    log('⚠️ '+b.name+' rises!','warn');
   }else{
     const t=ENEMY_TYPES[rnd(0,ENEMY_TYPES.length-1)];
     const affix=Math.random()<.5?'None':AFFIXES[rnd(0,AFFIXES.length-1)];
@@ -259,7 +268,7 @@ function downEnemy(){
   log(`${e.name} is defeated!`,'good');
   unlock('firstKill');
   quest('kill');
-  if(e.boss){S.bossesKilled++;unlock('boss');}
+  if(e.boss){S.bossesKilled++;unlock('boss');if(e.name==='Ember Dragon')unlock('dragonSlayer');}
   for(const k of Object.keys(RARE_NAMES)){
     if(Math.random()<.05){S.rare[k]++;log(`You found a ${RARE_NAMES[k]}!`,'gold');}
   }
@@ -301,6 +310,7 @@ function buyWeapon(){
   const cost=Math.floor(S.weapon.level*150*(1-S.town.blacksmith*.1));
   if(S.money<cost){log('Not enough money.','warn');return;}
   S.money-=cost;S.weapon.level++;log(`Weapon upgraded to level ${S.weapon.level}.`,'good');
+  if(S.weapon.level>=10)unlock('weaponsmith');
 }
 function buyPotion(){
   if(!shopOpen())return;
@@ -385,8 +395,8 @@ setInterval(()=>{
 const TABS={
   work(){
     if(!S.job)return`<h2>Choose your job</h2>
-      <p class="hint">Your job decides how you earn money. Warriors find more dungeon keys. Merchants earn random pay until they evolve.</p>
-      <div class="grid2">${['Farmer','Miner','Merchant','Warrior'].map(j=>`<button data-act="job" data-arg="${j}">${j}</button>`).join('')}</div>`;
+      <p class="hint">Your job decides how you earn money. Warriors find more dungeon keys. Merchants earn random pay until they evolve. Fishers earn steady pay with a little luck.</p>
+      <div class="grid2">${['Farmer','Miner','Merchant','Warrior','Fisher'].map(j=>`<button data-act="job" data-arg="${j}">${j}</button>`).join('')}</div>`;
     const cooling=Date.now()<workReadyAt;
     return`<h2>Work</h2>
       <p class="hint">Each shift takes ${(S.workCooldown/1000).toFixed(1)}s. Every 20 shifts your job levels up. Pay multiplier: x${payMult().toFixed(2)}.</p>

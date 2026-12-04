@@ -61,6 +61,10 @@ main{flex:1;padding:8px 10px 10px;display:flex;flex-direction:column;align-items
 .row-buttons{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
 .status{min-height:44px;color:#c8c8c8;font-size:14px;margin:8px 0}
 .vs-result{font-size:22px;font-weight:800;margin:10px 0}
+.dist-row{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:14px}
+.dist-row span{width:14px;text-align:right}
+.dist-bar{background:var(--correct);color:#fff;padding:2px 8px;min-width:28px;text-align:right;font-weight:700;border-radius:3px}
+.dist-bar.zero{background:#3a3a3c;color:#ddd}
 @keyframes pop{50%{transform:scale(1.1)}}
 @keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
 @keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
@@ -89,7 +93,9 @@ window.stop();})();
 
   <div class="modes">
     <button id="soloMode" class="mode-button on" type="button">Solo</button>
-    <button id="versusMode" class="mode-button" type="button">Versus</button>
+    <button id="dailyMode" class="mode-button" type="button">Daily</button>
+      <button id="versusMode" class="mode-button" type="button">Versus</button>
+      <button id="hardButton" class="mode-button" type="button">Hard</button>
   </div>
 
   <main>
@@ -143,6 +149,8 @@ window.stop();})();
       <div><span id="currentStreak" class="stat-value">0</span><span class="stat-label">Current streak</span></div>
       <div><span id="bestStreak" class="stat-value">0</span><span class="stat-label">Best streak</span></div>
     </div>
+    <h3 style="margin:18px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.08em">Guess distribution</h3>
+    <div id="dist"></div>
     <button id="modalNewGameButton" class="action-button" type="button">Play Again</button>
   </div>
 </div>
@@ -237,7 +245,7 @@ function updateCurrentRow(){
   }
 }
 function resetBoard(){
-  guesses=[];currentGuess='';gameOver=false;acceptingInput=true;
+  guesses=[];currentGuess='';gameOver=false;acceptingInput=true;dailyDone=null;
   shareButton.hidden=true;
   clearTimeout(messageTimer);message.textContent='';
   buildBoard();
@@ -313,6 +321,7 @@ function submitGuess(){
   const guess=currentGuess.toLowerCase();
   if(!ALLOWED.has(guess)){toast('Not in word list');shakeRow();return;}
   if(mode==='versus'){sendVsGuess(guess);return;}
+  if(hardMode){const he=hardError(guess);if(he){toast(he);shakeRow();return}}
 
   acceptingInput=false;
   const result=evaluateGuess(guess,answer);
@@ -349,16 +358,18 @@ function finishSolo(won){
   shareButton.hidden=false;
   const s=getStats();
   s.played++;
-  if(won){s.wins++;s.currentStreak++;s.bestStreak=Math.max(s.bestStreak,s.currentStreak);}
+  if(won){s.wins++;s.currentStreak++;s.bestStreak=Math.max(s.bestStreak,s.currentStreak);s.dist[guesses.length-1]++;}
   else s.currentStreak=0;
   try{localStorage.setItem('wordleUnlimitedStats',JSON.stringify(s));}catch(e){}
+  if(mode==='daily')saveDaily(won);
   setTimeout(openStats,1800);
 }
 function getStats(){
   try{
     const s=JSON.parse(localStorage.getItem('wordleUnlimitedStats'));
-    return{played:s?.played||0,wins:s?.wins||0,currentStreak:s?.currentStreak||0,bestStreak:s?.bestStreak||0};
-  }catch(e){return{played:0,wins:0,currentStreak:0,bestStreak:0};}
+    const dist=Array.isArray(s?.dist)&&s.dist.length===MAX_ROWS?s.dist:[0,0,0,0,0,0];
+    return{played:s?.played||0,wins:s?.wins||0,currentStreak:s?.currentStreak||0,bestStreak:s?.bestStreak||0,dist};
+  }catch(e){return{played:0,wins:0,currentStreak:0,bestStreak:0,dist:[0,0,0,0,0,0]};}
 }
 function openStats(){
   const s=getStats();
@@ -366,9 +377,12 @@ function openStats(){
   $('winPercentage').textContent=s.played?Math.round(s.wins/s.played*100):0;
   $('currentStreak').textContent=s.currentStreak;
   $('bestStreak').textContent=s.bestStreak;
+  const max=Math.max(1,...s.dist);
+  $('dist').innerHTML=s.dist.map((n,i)=>`<div class="dist-row"><span>${i+1}</span><div class="dist-bar${n?'':' zero'}" style="width:${Math.max(9,Math.round(n/max*100))}%">${n}</div></div>`).join('');
   openModal('statsModal');
 }
 function shareText(){
+  if(dailyDone)return `Wordle Unlimited daily ${dailyDone.won?dailyDone.n:'X'}/${MAX_ROWS}\n\n${dailyDone.grid}`;
   const won=guesses.some(g=>g.word===answer);
   const squares=guesses.map(g=>g.result.map(s=>s==='correct'?'🟩':s==='present'?'🟨':'⬛').join('')).join('\n');
   return `Wordle Unlimited ${won?guesses.length:'X'}/${MAX_ROWS}\n\n${squares}`;
@@ -379,6 +393,46 @@ async function shareResults(){
     if(navigator.share)await navigator.share({title:'Wordle Unlimited',text});
     else{await navigator.clipboard.writeText(text);toast('Results copied!');}
   }catch(e){if(e.name!=='AbortError')toast('Unable to share');}
+}
+
+/* ---------- Daily puzzle (same word for everyone, one try per day) ---------- */
+let dailyDone=null;
+function dailyKey(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function dailyWord(){let h=0;for(const ch of dailyKey())h=(h*31+ch.charCodeAt(0))>>>0;return ANSWERS[h%ANSWERS.length]}
+function loadDaily(){try{return JSON.parse(localStorage.getItem('wordleDaily'))}catch(e){return null}}
+function shareGrid(){return guesses.map(g=>g.result.map(s=>s==='correct'?'🟩':s==='present'?'🟨':'⬛').join('')).join('\n')}
+function saveDaily(won){try{localStorage.setItem('wordleDaily',JSON.stringify({day:dailyKey(),won,n:guesses.length,grid:shareGrid()}))}catch(e){}}
+function startDaily(){
+  mode='daily';setModeButtons();vsDestroy();
+  answer=dailyWord();
+  resetBoard();
+  $('newGameButton').hidden=true;
+  closeModal('statsModal');
+  const d=loadDaily();
+  if(d&&d.day===dailyKey()){
+    dailyDone=d;gameOver=true;acceptingInput=false;
+    showMessage(d.won?`Solved today in ${d.n}. Come back tomorrow!`:`Today's word was ${answer.toUpperCase()}. Come back tomorrow!`);
+    shareButton.hidden=false;
+  }else showMessage('Today’s word is the same for everyone. One try per day.');
+}
+
+/* ---------- Hard mode (revealed hints must be used) ---------- */
+let hardMode=(()=>{try{return localStorage.getItem('wordleHard')==='1'}catch(e){return false}})();
+function toggleHard(){
+  hardMode=!hardMode;
+  try{localStorage.setItem('wordleHard',hardMode?'1':'0')}catch(e){}
+  setModeButtons();
+  toast(hardMode?'Hard mode on: use every revealed hint':'Hard mode off');
+}
+function hardError(guess){
+  for(const g of guesses){
+    for(let i=0;i<WORD_LENGTH;i++)
+      if(g.result[i]==='correct'&&guess[i]!==g.word[i])return `Hard mode: ${g.word[i].toUpperCase()} must be in position ${i+1}`;
+    const need={};
+    g.result.forEach((r,i)=>{if(r!=='absent')need[g.word[i]]=(need[g.word[i]]||0)+1});
+    for(const ch in need)if(guess.split(ch).length-1<need[ch])return `Hard mode: guess must contain ${ch.toUpperCase()}`;
+  }
+  return null;
 }
 
 /* ---------- Versus (two players, peer to peer through the Render server) ---------- */
@@ -571,8 +625,10 @@ function vsDestroy(){
   vsResetRound();
 }
 function setModeButtons(){
-  $('soloMode').classList.toggle('on',mode!=='versus');
+  $('soloMode').classList.toggle('on',mode==='solo');
+  $('dailyMode').classList.toggle('on',mode==='daily');
   $('versusMode').classList.toggle('on',mode==='versus');
+  $('hardButton').classList.toggle('on',hardMode);
 }
 
 /* ---------- Modals ---------- */
@@ -598,6 +654,12 @@ $('soloMode').onclick=()=>{
   if(mode==='versus'&&!confirm('Leave the Versus match?'))return;
   if(mode==='versus')vsLeave();else startSolo();
 };
+$('dailyMode').onclick=()=>{
+  if(mode==='daily')return;
+  if(mode==='versus'){if(!confirm('Leave the Versus match?'))return;vsLeave();}
+  startDaily();
+};
+$('hardButton').onclick=toggleHard;
 $('versusMode').onclick=()=>{
   if(mode==='versus')return;
   openVersus();
