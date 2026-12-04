@@ -67,6 +67,18 @@ window.stop();})();
       <button data-act="tab" data-arg="quests">Quests</button>
       <button data-act="tab" data-arg="dice">Dice</button>
       <button data-act="tab" data-arg="character">Character</button>
+      <button data-act="tab" data-arg="equip">Equipment</button>
+      <button data-act="tab" data-arg="skills">Skills</button>
+      <button data-act="tab" data-arg="pets">Pets</button>
+      <button data-act="tab" data-arg="bounties">Bounties</button>
+      <button data-act="tab" data-arg="story">Story</button>
+      <button data-act="tab" data-arg="arena">Arena</button>
+      <button data-act="tab" data-arg="forge">Forge</button>
+      <button data-act="tab" data-arg="bank">Bank</button>
+      <button data-act="tab" data-arg="tavern">Tavern</button>
+      <button data-act="tab" data-arg="bestiary">Bestiary</button>
+      <button data-act="tab" data-arg="journal">Journal</button>
+      <button data-act="tab" data-arg="stats">Stats</button>
     </div>
     <div id="panel"></div>
   </main>
@@ -118,7 +130,12 @@ function freshState(){return{
   rare:{goldenKey:0,luckyCharm:0,healthGem:0,damageRune:0},
   prestige:0,dungeonLevel:1,dungeonClears:0,bossesKilled:0,
   quests:newQuests(),questDay:today(),questsDone:0,
-  achievements:{},titles:['Beginner'],title:'Beginner',theme:'default'
+  achievements:{},titles:['Beginner'],title:'Beginner',theme:'default',
+  equip:{head:null,body:null,legs:null,ring:null},bag:[],skills:{},skillPoints:0,
+  pets:[],activePet:-1,bounties:[],bountyDay:'',story:0,dungeonTheme:'crypt',
+  arena:{wins:0,losses:0,rating:0,nextAt:0,lastLog:null},
+  bank:0,bankDay:'',merc:null,mercDay:'',loginDay:'',loginStreak:0,bestiary:{},craftCount:0,
+  weekly:null,modWins:0,herbs:0,elixirRooms:0,hiloCard:null
 };}
 function load(){
   try{const raw=localStorage.getItem(SAVE_KEY);if(raw)return Object.assign(freshState(),JSON.parse(raw));}catch(e){}
@@ -140,9 +157,9 @@ function report(){
   try{parent.postMessage({xenScore:score},'*');}catch(e){}
 }
 
-const maxHp=()=>100+S.rare.healthGem*10+S.stats.vit*5;
+const maxHp=()=>100+S.rare.healthGem*10+S.stats.vit*5+bonusHp()+petHpBonus()+mercHp();
 const reviveHp=()=>Math.min(maxHp(),60+S.town.temple*10);
-const payMult=()=>(1+S.prestige*.25)*(1+S.town.market*.1)*(1+S.stats.str*.02)*(1+(S.jobLevel-1)*.25);
+const payMult=()=>(1+S.prestige*.25)*(1+S.town.market*.1)*(1+S.stats.str*.02)*(1+(S.jobLevel-1)*.25)*petPayMult()*(1+skillBonusPay());
 
 function unlock(id){
   const a=ACHIEVEMENTS[id];
@@ -185,6 +202,252 @@ function jobPay(){
   }
 }
 
+/* ================= EXPANSION 1: equipment, rarities and the skill tree ================= */
+const SLOTS={head:'Helmet',body:'Armour',legs:'Greaves',ring:'Ring'};
+const RARITY=[
+  {id:'common',   name:'Common',    mult:1,   c:'#b0bec5',w:55},
+  {id:'uncommon', name:'Uncommon',  mult:1.6, c:'#8bc34a',w:28},
+  {id:'rare',     name:'Rare',      mult:2.4, c:'#42a5f5',w:12},
+  {id:'epic',     name:'Epic',      mult:3.6, c:'#ab47bc',w:4},
+  {id:'legendary',name:'Legendary', mult:6,   c:'#ffb300',w:1}
+];
+const ITEM_BASES={
+  head:['Cap','Helm','Crown','Hood','Visor'],
+  body:['Tunic','Mail','Plate','Robe','Jerkin'],
+  legs:['Trousers','Greaves','Leggings','Kilt','Chaps'],
+  ring:['Band','Signet','Loop','Seal','Circlet']
+};
+const ITEM_PREFIX=['Iron','Silver','Ember','Frost','Shadow','Gilded','Runic','Cursed','Mossy','Royal'];
+const ITEM_SUFFIX=['of Might','of the Owl','of Haste','of Fortune','of Vigour','of the Deep','of Ashes','of Gales','of Thorns','of Dawn'];
+const STAT_KEYS=['str','agi','vit','luck','wis'];
+function rollRarity(boost){
+  let total=0;for(const r of RARITY)total+=r.w*(1+(r===RARITY[4]?boost:0)+(r===RARITY[3]?boost*.5:0));
+  let x=Math.random()*total;
+  for(const r of RARITY){x-=r.w*(1+(r===RARITY[4]?boost:0)+(r===RARITY[3]?boost*.5:0));if(x<=0)return r}
+  return RARITY[0];
+}
+function makeItem(slot,level,boost=0){
+  const rar=rollRarity(boost);
+  const base=ITEM_BASES[slot][rnd(0,ITEM_BASES[slot].length-1)];
+  const pre=Math.random()<.6?ITEM_PREFIX[rnd(0,ITEM_PREFIX.length-1)]+' ':'';
+  const suf=Math.random()<.5?' '+ITEM_SUFFIX[rnd(0,ITEM_SUFFIX.length-1)]:'';
+  const stats={};
+  const count=1+RARITY.indexOf(rar);
+  const pool=[...STAT_KEYS].sort(()=>Math.random()-.5).slice(0,count);
+  for(const k of pool)stats[k]=Math.max(1,Math.round((1+level*.35)*rar.mult*(.7+Math.random()*.6)));
+  return{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),slot,rar:rar.id,name:pre+base+suf,stats,level};
+}
+function itemRarity(it){return RARITY.find(r=>r.id===it.rar)||RARITY[0]}
+function itemText(it){
+  const parts=Object.keys(it.stats).map(k=>'+'+it.stats[k]+' '+({str:'STR',agi:'AGI',vit:'VIT',luck:'LCK',wis:'WIS'})[k]);
+  return parts.join(' · ');
+}
+function bonusStat(k){
+  let v=0;
+  for(const slot in S.equip){const it=S.equip[slot];if(it&&it.stats[k])v+=it.stats[k]}
+  return v;
+}
+function bonusHp(){return Math.round(bonusStat('vit')*3)+skillLevel('guard')*12}
+function totalStat(k){return (S.stats[k]||0)+bonusStat(k)}
+
+/* ---- inventory: items that are not worn yet ---- */
+function addItem(it){if(S.bag.length>=20){log('Your bag is full (20 items). Sell or equip something first.','warn');return false}S.bag.push(it);return true}
+function equipItem(id){
+  const idx=S.bag.findIndex(x=>x.id===id);if(idx<0)return;
+  const it=S.bag[idx];
+  const old=S.equip[it.slot];
+  S.bag.splice(idx,1);
+  if(old)S.bag.push(old);
+  S.equip[it.slot]=it;
+  log('You equip '+it.name+'.','good');
+}
+function unequipSlot(slot){
+  const it=S.equip[slot];if(!it)return;
+  if(S.bag.length>=20){log('Bag is full. Make room first.','warn');return}
+  S.equip[slot]=null;S.bag.push(it);log('You take off '+it.name+'.');
+}
+function sellItem(id){
+  const idx=S.bag.findIndex(x=>x.id===id);if(idx<0)return;
+  const it=S.bag[idx];
+  const price=Math.round((80+it.level*20)*itemRarity(it).mult);
+  S.bag.splice(idx,1);S.money+=price;S.totalEarned+=price;
+  log('Sold '+it.name+' for '+price+'.','gold');
+}
+
+/* ---- skill tree ---- */
+const SKILLS={
+  power:{name:'Heavy Blows',   desc:'+3 damage per level',           max:10, cost:1},
+  crit:  {name:'Killing Eye',  desc:'+2% crit chance per level',     max:8,  cost:1},
+  guard: {name:'Toughness',    desc:'+12 max HP per level',          max:8,  cost:1},
+  wealth:{name:'Silver Tongue',desc:'+5% pay per level',             max:10, cost:1},
+  greed: {name:'Lucky Finds',  desc:'+2% dungeon key chance per level',max:6,cost:2},
+  wit:   {name:'Quick Study',  desc:'+1 extra stat point per level job-up',max:5,cost:2}
+};
+function skillLevel(k){return (S.skills&&S.skills[k])||0}
+function skillBonusDamage(){return skillLevel('power')*3}
+function skillBonusCrit(){return skillLevel('crit')*.02}
+function skillBonusPay(){return skillLevel('wealth')*.05}
+function skillBonusKey(){return skillLevel('greed')*.02}
+function learnSkill(k){
+  const sk=SKILLS[k];const lv=skillLevel(k);
+  if(lv>=sk.max){log(sk.name+' is maxed.','warn');return}
+  if(S.skillPoints<sk.cost){log('Not enough skill points.','warn');return}
+  S.skillPoints-=sk.cost;S.skills[k]=lv+1;
+  log('You learn '+sk.name+' (level '+(lv+1)+').','good');
+}
+function spendForSkill(k){learnSkill(k)}
+
+/* ================= EXPANSION 2: pets, bounties, story quests, arena and dungeon themes ================= */
+const PET_KINDS=[
+  {id:'owl',   name:'Owl',      perk:'pay', base:.08, desc:'+8% pay per level'},
+  {id:'wolf',  name:'Wolf',     perk:'dmg', base:2,   desc:'+2 damage per level'},
+  {id:'turtle',name:'Turtle',   perk:'hp',  base:6,   desc:'+6 max HP per level'},
+  {id:'fox',   name:'Fox',      perk:'key', base:.01, desc:'+1% key chance per level'},
+  {id:'drake', name:'Drakeling',perk:'dmg', base:4,   desc:'+4 damage per level (rare)'}
+];
+function makePet(){
+  const k=PET_KINDS[rnd(0,PET_KINDS.length-1)];
+  return{id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),kind:k.id,level:1,name:k.name};
+}
+function petInfo(p){return PET_KINDS.find(k=>k.id===p.kind)}
+function petPerk(perk){
+  const p=S.pets[S.activePet];
+  if(!p)return 0;
+  const k=petInfo(p);
+  if(!k||k.perk!==perk)return 0;
+  return k.base*p.level;
+}
+function petPayMult(){return 1+petPerk('pay')}
+function petDmgBonus(){return petPerk('dmg')}
+function petHpBonus(){return petPerk('hp')}
+function petKeyBonus(){return petPerk('key')}
+function feedPet(){
+  const p=S.pets[S.activePet];
+  if(!p){log('Choose a pet first.','warn');return}
+  if(S.money<120){log('Pet food costs 120.','warn');return}
+  S.money-=120;p.level++;log(p.name+' grows to level '+p.level+'!','good');
+}
+function hatchEgg(){
+  if(S.pets.length>=6){log('You can keep six pets. Release one first.','warn');return}
+  const p=makePet();S.pets.push(p);if(S.activePet<0)S.activePet=0;
+  log('An egg hatches: a '+p.name+'!','gold');
+}
+function setPet(i){S.activePet=i;log('Your pet is now '+S.pets[i].name+'.','good')}
+function releasePet(i){const p=S.pets[i];if(!p)return;S.pets.splice(i,1);if(S.activePet>=S.pets.length)S.activePet=S.pets.length-1;log(p.name+' runs off into the woods.')}
+
+/* ---- dungeon themes ---- */
+const DTHEMES={
+  crypt:{name:'Crypt',unlock:0,enemies:null,boss:null},
+  volcano:{name:'Volcano',unlock:5,
+    enemies:[{name:'Imp',hp:22,dmg:7},{name:'Salamander',hp:40,dmg:9},{name:'Hellhound',hp:38,dmg:12},{name:'Magma Slime',hp:48,dmg:8}],
+    boss:{name:'Magma Titan',hp:260,dmg:30,affix:'Burning'}},
+  frost:{name:'Frost Cavern',unlock:10,
+    enemies:[{name:'Yeti',hp:50,dmg:9},{name:'Ice Witch',hp:30,dmg:14},{name:'Frost Wolf',hp:26,dmg:9},{name:'Snow Golem',hp:60,dmg:7}],
+    boss:{name:'Frost King',hp:280,dmg:28,affix:'Vampiric'}}
+};
+function themeEnemies(){const t=DTHEMES[S.dungeonTheme||'crypt'];return t.enemies||ENEMY_TYPES}
+function themeBoss(){
+  const t=DTHEMES[S.dungeonTheme||'crypt'];
+  if(t.boss)return t.boss;
+  return BOSSES[Math.floor(S.dungeonClears/5)%BOSSES.length];
+}
+function setTheme(k){
+  const t=DTHEMES[k];
+  if(!t){return}
+  if(S.dungeonClears<t.unlock){log(t.name+' unlocks after '+t.unlock+' dungeon clears.','warn');return}
+  S.dungeonTheme=k;log('Dungeon theme: '+t.name+'.','good');
+}
+
+/* ---- kill hook: drops, bounties, pets and bosses ---- */
+function afterKill(e){
+  if(!e.boss&&Math.random()<.12){
+    const slot=Object.keys(SLOTS)[rnd(0,3)];
+    const it=makeItem(slot,Math.max(1,S.dungeonLevel),S.prestige*.2);
+    if(addItem(it))log('You loot a '+itemRarity(it).name+' '+SLOTS[slot]+': '+it.name+'.','gold');
+  }
+  if(e.boss){
+    const it=makeItem(Object.keys(SLOTS)[rnd(0,3)],S.dungeonLevel+2,.6);
+    if(addItem(it))log('The boss drops '+it.name+' ('+itemRarity(it).name+')!','gold');
+    if(S.pets.length<6&&Math.random()<.35)hatchEgg();
+  }
+  for(const b of S.bounties){
+    if(!b.done&&b.target===e.name){b.prog++;if(b.prog>=b.need){b.done=true;S.money+=b.reward;S.totalEarned+=b.reward;log('Bounty complete: '+b.target+'! +'+b.reward,'gold')}}
+  }
+}
+
+/* ---- bounty board: three targets per day ---- */
+const BOUNTY_TARGETS=[...ENEMY_TYPES.map(t=>t.name),'Imp','Salamander','Hellhound','Magma Slime','Yeti','Ice Witch','Frost Wolf','Snow Golem'];
+function bountyDay(){return new Date().toDateString()}
+function refreshBounties(){
+  if(S.bountyDay===bountyDay()&&S.bounties.length)return;
+  const pool=[...BOUNTY_TARGETS];
+  S.bounties=[];
+  for(let i=0;i<3;i++){
+    const t=pool.splice(rnd(0,pool.length-1),1)[0];
+    const need=8+rnd(0,6)*2;
+    S.bounties.push({target:t,need,prog:0,done:false,reward:need*25});
+  }
+  S.bountyDay=bountyDay();
+}
+function claimBountyBoardState(){return S.bounties.filter(b=>b.done).length}
+
+/* ---- story: a chain of goals that unlock rewards in order ---- */
+const STORY_STEPS=[
+  {text:'The town elder asks you to prove your work ethic. Finish 30 shifts.',metric:()=>S.workCount,target:30,reward:300},
+  {text:'A mapmaker needs the Crypt explored. Clear 2 dungeon runs.',metric:()=>S.dungeonClears,target:2,reward:500},
+  {text:'Forge a better blade. Upgrade your weapon to level 5.',metric:()=>S.weapon.level,target:5,reward:600},
+  {text:'The arena master wants a challenger. Win 1 arena fight.',metric:()=>S.arena.wins,target:1,reward:700,item:true},
+  {text:'Hunt the bosses that stalk the land. Defeat 3 bosses.',metric:()=>S.bossesKilled,target:3,reward:1200},
+  {text:'Reach job level 15 to earn the elder’s respect.',metric:()=>S.jobLevel,target:15,reward:1500,skill:2},
+  {text:'Open the way to the volcano: clear 5 dungeon runs.',metric:()=>S.dungeonClears,target:5,reward:2200},
+  {text:'The frost queen is waiting. Win 5 arena fights.',metric:()=>S.arena.wins,target:5,reward:3000,item:true},
+  {text:'Last trial: reach prestige 1.',metric:()=>S.prestige,target:1,reward:9000,skill:5}
+];
+function storyDone(){return S.story>=STORY_STEPS.length}
+function claimStory(){
+  const st=STORY_STEPS[S.story];if(!st)return;
+  if(st.metric()<st.target){log('Not finished yet: '+st.text,'warn');return}
+  S.story++;S.money+=st.reward;S.totalEarned+=st.reward;
+  if(st.skill){S.skillPoints+=st.skill}
+  if(st.item){addItem(makeItem('ring',S.dungeonLevel+3,.8))}
+  log('Story: "'+st.text+'" Reward '+st.reward+'.','gold');
+  if(storyDone())log('You have finished the story. The town will remember you.','gold');
+}
+
+/* ---- arena: fights a ghost built from your own power ---- */
+function arenaReady(){return Date.now()>=(S.arena.nextAt||0)}
+function avgDamage(){return Math.round(((1+12)/2)+S.weapon.level*CLASSES[S.weapon.cls].bonus+totalStat('str')*2+skillBonusDamage()+petDmgBonus())}
+function arenaFight(){
+  if(D){log('Finish your dungeon first.','warn');return}
+  if(!arenaReady()){log('The arena is resting. Try again in a moment.','warn');return}
+  S.arena.nextAt=Date.now()+20000;
+  const lvl=S.arena.rating;
+  let ghostHp=Math.round(maxHp()*(.8+Math.random()*.6)+lvl*4);
+  let ghostDmg=Math.round(avgDamage()*(.75+Math.random()*.5)+lvl*.6);
+  let you=maxHp(),foe=ghostHp,turns=0;
+  const youDmg=avgDamage(),foeDmg=ghostDmg;
+  const lines=[];
+  while(you>0&&foe>0&&turns<40){
+    turns++;
+    const a=Math.round(youDmg*(.7+Math.random()*.6));
+    foe-=a;
+    if(foe<=0)break;
+    const b=Math.round(foeDmg*(.7+Math.random()*.6));
+    you-=b;
+  }
+  const won=you>0&&foe<=0||(you>foe&&turns>=40);
+  S.arena.lastLog=[`Ghost HP ${ghostHp} · your HP ${maxHp()}`,`${turns} turns`,won?'You win!':'You lose.'];
+  if(won){
+    const pay=Math.round(150+lvl*12);
+    S.money+=pay;S.totalEarned+=pay;S.arena.wins++;S.arena.rating+=15;
+    log('Arena victory! +'+pay+' money and rating '+S.arena.rating+'.','gold');
+    if(Math.random()<.4){const it=makeItem(Object.keys(SLOTS)[rnd(0,3)],S.dungeonLevel+1,.2);if(addItem(it))log('Arena prize: '+it.name+'.','good')}
+  }else{
+    S.arena.losses++;S.arena.rating=Math.max(0,S.arena.rating-10);
+    log('You lost in the arena. Rating '+S.arena.rating+'.','bad');
+  }
+}
+
 /* ---------- Actions ---------- */
 function work(){
   if(!S.job){log('Pick a job first.','warn');return;}
@@ -194,7 +457,7 @@ function work(){
   const pay=Math.floor(jobPay()*payMult());
   S.money+=pay;S.totalEarned+=pay;S.workCount++;
   log(`Worked as ${S.job} (Lv ${S.jobLevel}) and earned ${pay}.`);
-  let keyChance=(S.job==='Warrior'?.08:.04)+S.stats.luck*.002+(S.rare.luckyCharm?.05:0);
+  let keyChance=(S.job==='Warrior'?.08:.04)+totalStat('luck')*.002+(S.rare.luckyCharm?.05:0)+skillBonusKey()+petKeyBonus();
   if(Math.random()<keyChance){S.keys++;log('You found a dungeon key!','good');}
   if(Math.random()<.01)levelUp('A lucky break!');
   if(S.workCount%20===0)levelUp('Shifts add up.');
@@ -223,11 +486,11 @@ function enterDungeon(){
 function spawn(){
   const dl=S.dungeonLevel;
   if(D.boss&&D.room===D.total){
-    const b=BOSSES[Math.floor(S.dungeonClears/5)%BOSSES.length];
+    const b=themeBoss();
     D.enemy={name:b.name,hp:b.hp+dl*30,dmg:b.dmg+dl*4,affix:b.affix,boss:true};
     log('⚠️ '+b.name+' rises!','warn');
   }else{
-    const t=ENEMY_TYPES[rnd(0,ENEMY_TYPES.length-1)];
+    const pool=themeEnemies();const t=pool[rnd(0,pool.length-1)];
     const affix=Math.random()<.5?'None':AFFIXES[rnd(0,AFFIXES.length-1)];
     D.enemy={name:t.name,hp:Math.floor(t.hp*(1+dl*.4)),dmg:Math.floor(t.dmg+dl*2),affix,boss:false};
   }
@@ -235,8 +498,8 @@ function spawn(){
 }
 function playerDamage(e){
   const c=CLASSES[S.weapon.cls];
-  let dmg=rnd(1,12)+S.weapon.level*c.bonus+S.stats.str*2;
-  if(Math.random()<c.crit*(1+S.stats.agi*.01)){dmg=Math.floor(dmg*1.5);log('Critical hit!','gold');}
+  let dmg=rnd(1,12)+S.weapon.level*c.bonus+totalStat('str')*2+skillBonusDamage()+petDmgBonus();
+  if(Math.random()<c.crit*(1+totalStat('agi')*.01)+skillBonusCrit()){dmg=Math.floor(dmg*1.5);log('Critical hit!','gold');}
   dmg+=5*S.rare.damageRune;
   if(e.affix==='Shielded')dmg=Math.floor(dmg*.5);
   if(e.affix==='Cursed')dmg=Math.floor(dmg*.8);
@@ -268,6 +531,7 @@ function downEnemy(){
   log(`${e.name} is defeated!`,'good');
   unlock('firstKill');
   quest('kill');
+  afterKill(e);
   if(e.boss){S.bossesKilled++;unlock('boss');if(e.name==='Ember Dragon')unlock('dragonSlayer');}
   for(const k of Object.keys(RARE_NAMES)){
     if(Math.random()<.05){S.rare[k]++;log(`You found a ${RARE_NAMES[k]}!`,'gold');}
@@ -369,8 +633,13 @@ function prestige(){
   f.titles=S.titles;f.title=S.title;f.achievements=S.achievements;f.theme=S.theme;
   f.totalEarned=S.totalEarned;f.bossesKilled=S.bossesKilled;
   f.quests=S.quests;f.questDay=S.questDay;f.questsDone=S.questsDone;
+  f.equip=S.equip;f.bag=S.bag;f.skills=S.skills;f.skillPoints=S.skillPoints+3;
+  f.pets=S.pets;f.activePet=S.activePet;f.bounties=S.bounties;f.bountyDay=S.bountyDay;
+  f.story=S.story;f.arena=S.arena;
+  f.bank=S.bank;f.bankDay=S.bankDay;f.merc=S.merc;f.mercDay=S.mercDay;f.bestiary=S.bestiary;f.craftCount=S.craftCount;f.loginDay=S.loginDay;f.loginStreak=S.loginStreak;
+  f.weekly=S.weekly;f.modWins=S.modWins;f.herbs=S.herbs;f.hiloCard=S.hiloCard;
   S=f;
-  log(`You prestiged to level ${S.prestige}! Permanent bonuses: +25% pay, +10% dungeon rewards, +10 stat points.`,'gold');
+  log(`You prestiged to level ${S.prestige}! Permanent bonuses: +25% pay, +10% dungeon rewards, +10 stat points and +3 skill points.`,'gold');
   report();
 }
 function newGame(){
@@ -521,6 +790,736 @@ const ACTIONS={
   prestige,
   newGame
 };
+/* ================= EXPANSION 3: tab screens and button wiring ================= */
+const STAT_SHORT={str:'STR',agi:'AGI',vit:'VIT',luck:'LCK',wis:'WIS'};
+function sellPrice(it){return Math.round((80+it.level*20)*itemRarity(it).mult)}
+function itemCard(it,actions){
+  const r=itemRarity(it);
+  return `<div class="card" style="padding:8px 10px;margin:6px 0">
+    <div class="row"><b style="color:${r.c}">${it.name}</b><span>${r.name} · Lv ${it.level}</span></div>
+    <p class="hint" style="margin:4px 0">${itemText(it)}</p>${actions}</div>`;
+}
+function wearableHint(){return D?'<p class="hint">You cannot change gear inside a dungeon.</p>':''}
+
+/* ---- Equipment tab ---- */
+TABS.equip=()=>{
+  const worn=Object.keys(SLOTS).map(k=>{
+    const it=S.equip[k];
+    const head=`<div class="row"><span>${SLOTS[k]}</span><b style="color:${it?itemRarity(it).c:'inherit'}">${it?it.name+' · '+itemRarity(it).name:'empty'}</b></div>`;
+    const body=it?`<p class="hint" style="margin:0 0 6px">${itemText(it)}
+        <button class="ghost" data-act="unequip" data-arg="${k}" ${D?'disabled':''}>Take off</button></p>`:'';
+    return head+body;
+  }).join('');
+  const totals=STAT_KEYS.map(k=>`${STAT_SHORT[k]} ${totalStat(k)}`).join(' · ');
+  const bag=S.bag.length
+    ?S.bag.map(it=>itemCard(it,`<div class="grid2">
+        <button data-act="equip" data-arg="${it.id}" ${D?'disabled':''}>Equip</button>
+        <button class="ghost" data-act="sell" data-arg="${it.id}">Sell (${sellPrice(it)})</button></div>`)).join('')
+    :'<p class="hint">Your bag is empty. Dungeon drops, arena prizes and boss loot land here.</p>';
+  return `<h2>Equipment</h2>
+    <p class="hint">Total stats: ${totals}. Gear adds ${bonusHp()} max HP.</p>
+    ${wearableHint()}${worn}
+    <h2 style="margin-top:14px">Bag · ${S.bag.length}/20</h2>${bag}`;
+};
+
+/* ---- Skills tab ---- */
+TABS.skills=()=>{
+  const rows=Object.keys(SKILLS).map(k=>{
+    const sk=SKILLS[k],lv=skillLevel(k),maxed=lv>=sk.max;
+    return `<div class="card" style="padding:10px;margin:6px 0">
+      <div class="row"><b>${sk.name}</b><span>Lv ${lv}/${sk.max}</span></div>
+      <p class="hint">${sk.desc}. Costs ${sk.cost} point${sk.cost>1?'s':''}.</p>
+      <button data-act="learn" data-arg="${k}" ${maxed?'disabled':''}>${maxed?'Maxed':'Learn'}</button></div>`;
+  }).join('');
+  return `<h2>Skill tree · ${S.skillPoints} point${S.skillPoints===1?'':'s'}</h2>
+    <p class="hint">Skill points come from job milestones and story steps. Skills stack with gear and pets.</p>${rows}`;
+};
+
+/* ---- Pets tab ---- */
+TABS.pets=()=>{
+  const list=S.pets.length
+    ?S.pets.map((p,i)=>{
+      const k=petInfo(p),active=i===S.activePet;
+      return `<div class="card" style="padding:10px;margin:6px 0">
+        <div class="row"><b>${p.name} · Lv ${p.level}${active?' · active':''}</b><span>${k.desc}</span></div>
+        <div class="grid2">
+          <button class="${active?'':'ghost'}" data-act="setPet" data-arg="${i}">${active?'Active':'Make active'}</button>
+          <button class="ghost" data-act="releasePet" data-arg="${i}">Release</button></div></div>`;
+    }).join('')
+    :'<p class="hint">No pets yet. Boss kills can hatch an egg.</p>';
+  return `<h2>Pets · ${S.pets.length}/6</h2>
+    <p class="hint">Only your active pet helps you. Feeding costs 120 money per level.</p>
+    <div class="grid2">
+      <button data-act="hatch" ${S.pets.length>=6?'disabled':''}>Buy egg (300)</button>
+      <button data-act="feed" ${S.pets.length?'':'disabled'}>Feed active pet (120)</button></div>
+    ${list}`;
+};
+
+/* ---- Bounties tab ---- */
+TABS.bounties=()=>{
+  refreshBounties();
+  const rows=S.bounties.map(b=>`<div class="card" style="padding:10px;margin:6px 0">
+    <div class="row"><b>${b.target}</b><span>${b.done?'Done ✔️':Math.min(b.prog,b.need)+'/'+b.need}</span></div>
+    <p class="hint">Defeat ${b.need} ${b.target}s. Reward ${b.reward}.</p>
+    <div class="hpbar"><i style="width:${Math.min(100,b.prog/b.need*100)}%"></i></div></div>`).join('');
+  return `<h2>Bounty board</h2>
+    <p class="hint">Three new bounties every day. Kills in dungeons count toward them.</p>${rows}`;
+};
+
+/* ---- Story tab ---- */
+TABS.story=()=>{
+  const done=S.story;
+  const list=STORY_STEPS.map((st,i)=>{
+    const mark=i<done?'✔️':i===done?'➡️':'🔒';
+    return `<p class="${i<done?'good':i===done?'':'hint'}" style="margin:6px 0">${mark} ${st.text}${i<done?'':' · reward '+st.reward}</p>`;
+  }).join('');
+  let action;
+  if(storyDone())action='<p class="big">The story is complete. Thank you for playing.</p>';
+  else{
+    const st=STORY_STEPS[done];
+    const have=Math.min(st.metric(),st.target);
+    action=`<p class="hint">Progress ${have}/${st.target}${st.skill?' · +'+st.skill+' skill points':''}${st.item?' · +1 ring':''}</p>
+      <button data-act="claim" ${have>=st.target?'':'disabled'}>Claim reward (${st.reward})</button>`;
+  }
+  return `<h2>Story · chapter ${Math.min(done+1,STORY_STEPS.length)}/${STORY_STEPS.length}</h2>${action}${list}`;
+};
+
+/* ---- Arena tab ---- */
+TABS.arena=()=>{
+  const wait=Math.max(0,Math.ceil(((S.arena.nextAt||0)-Date.now())/1000));
+  const last=(S.arena.lastLog||[]).map(l=>`<p class="hint" style="margin:2px 0">${l}</p>`).join('');
+  return `<h2>Arena</h2>
+    <p class="hint">Fight a ghost built from your own strength. Wins pay money, raise rating and sometimes drop gear. Losses cost rating. A fight can be taken every 20 seconds.</p>
+    <div class="row"><span>Rating</span><b>${S.arena.rating}</b></div>
+    <div class="row"><span>Record</span><b>${S.arena.wins}W · ${S.arena.losses}L</b></div>
+    <div class="row"><span>Your average damage</span><b>${avgDamage()}</b></div>
+    <button data-act="arena" ${D||wait>0?'disabled':''}>⚔️ Fight a ghost ${wait>0?'('+wait+'s)':''}</button>
+    ${D?'<p class="hint">Finish your dungeon first.</p>':''}
+    ${last?'<h2 style="margin-top:14px">Last fight</h2>'+last:''}`;
+};
+
+/* ---- the dungeon tab also shows the theme picker ---- */
+const _dungeonTab=TABS.dungeon;
+TABS.dungeon=()=>{
+  const current=S.dungeonTheme||'crypt';
+  const picks=Object.keys(DTHEMES).map(k=>{
+    const t=DTHEMES[k],locked=S.dungeonClears<t.unlock;
+    return `<button class="${current===k?'':'ghost'}" data-act="dungeonTheme" data-arg="${k}" ${D||locked?'disabled':''}>${t.name}${locked?' (after '+t.unlock+' clears)':''}</button>`;
+  }).join('');
+  return _dungeonTab()+`<h2 style="margin-top:16px">Dungeon theme</h2><div class="grid2">${picks}</div>`;
+};
+
+/* ---- wiring for the new buttons ---- */
+Object.assign(ACTIONS,{
+  equip:equipItem,
+  unequip:unequipSlot,
+  sell:sellItem,
+  learn:learnSkill,
+  setPet:i=>setPet(Number(i)),
+  releasePet:i=>releasePet(Number(i)),
+  feed:feedPet,
+  hatch:()=>{
+    if(S.pets.length>=6){log('You can keep six pets. Release one first.','warn');return}
+    if(S.money<300){log('An egg costs 300.','warn');return}
+    S.money-=300;hatchEgg();
+  },
+  claim:claimStory,
+  arena:arenaFight,
+  dungeonTheme:setTheme
+});
+
+/* start the day's bounties as soon as the page loads */
+refreshBounties();
+
+/* ================= EXPANSION 4: forge, bank, tavern, bestiary, room events, daily login and save files ================= */
+
+/* ---- achievements for the new systems ---- */
+Object.assign(ACHIEVEMENTS,{
+  smith:    {name:'Forge Master',title:'Smith',money:250},
+  banker:   {name:'Old Money',title:'Banker',money:200},
+  mercenary:{name:'Sell-sword',title:'Mercenary',money:150},
+  devoted:  {name:'Devoted',money:200},
+  collector:{name:'Packrat',money:150},
+  gladiator:{name:'Gladiator',title:'Gladiator',money:500},
+  delver:   {name:'Veteran Delver',title:'Delver',money:300},
+  scholar:  {name:'Scholar',title:'Scholar',money:250},
+  heroTale: {name:'The Elder’s Pupil',title:'Hero',money:1000}
+});
+function checkExtraAch(){
+  if(S.bag.length>=20)unlock('collector');
+  if(S.arena.wins>=10)unlock('gladiator');
+  if(S.dungeonClears>=10)unlock('delver');
+  if(storyDone())unlock('heroTale');
+  if(S.bank>=5000)unlock('banker');
+  if(Object.keys(S.bestiary||{}).length>=10)unlock('scholar');
+  checkFoeMaster();
+}
+/* Foe Master: every foe in the bestiary has been defeated at least once */
+Object.assign(ACHIEVEMENTS,{foeMaster:{name:'Foe Master',title:'Foe Master',money:300}});
+function checkFoeMaster(){
+  const seen=S.bestiary||{};
+  if(allFoeNames().every(n=>seen[n]))unlock('foeMaster');
+}
+
+/* ---- mercenaries: one companion at a time, paid every day ---- */
+const MERCS=[
+  {id:'archer', name:'Archer', hire:400, wage:120, desc:'+4 damage on every hit',                 dmg:4, hp:0,  heal:0},
+  {id:'cleric', name:'Cleric', hire:500, wage:160, desc:'+15 max HP and heals 12 HP after each room', dmg:0, hp:15, heal:12},
+  {id:'bruiser',name:'Bruiser',hire:700, wage:220, desc:'+8 damage and +10 max HP',               dmg:8, hp:10, heal:0}
+];
+function activeMerc(){return S.merc?(MERCS.find(m=>m.id===S.merc)||null):null}
+function mercDmg(){const m=activeMerc();return m?m.dmg:0}
+function mercHp(){const m=activeMerc();return m?m.hp:0}
+function hireMerc(id){
+  const m=MERCS.find(x=>x.id===id);if(!m)return;
+  if(S.merc){log('You already have a companion. Dismiss them first.','warn');return}
+  if(S.money<m.hire){log(m.name+' asks for '+m.hire+' to sign on.','warn');return}
+  S.money-=m.hire;S.merc=m.id;S.mercDay=today();
+  log(m.name+' joins your party. Wages are '+m.wage+' a day.','good');
+  unlock('mercenary');
+}
+function dismissMerc(){
+  const m=activeMerc();if(!m)return;
+  S.merc=null;log(m.name+' waves goodbye and walks off.');
+}
+function mercAfterRoom(){
+  const m=activeMerc();
+  if(m&&m.heal&&D&&S.hp>0){S.hp=Math.min(maxHp(),S.hp+m.heal);log(m.name+' tends your wounds: +'+m.heal+' HP.','good')}
+}
+
+/* ---- bank: safe savings with daily interest ---- */
+function bankDeposit(v){
+  const n=Math.floor(Number(v));
+  if(!(n>0)){log('Enter an amount above zero.','warn');return}
+  if(n>S.money){log("You don't have that much money.",'warn');return}
+  S.money-=n;S.bank+=n;log('You deposit '+n+' at the bank.','good');
+}
+function bankWithdraw(v){
+  const n=Math.floor(Number(v));
+  if(!(n>0)){log('Enter an amount above zero.','warn');return}
+  if(n>S.bank){log('The bank does not hold that much.','warn');return}
+  S.bank-=n;S.money+=n;log('You withdraw '+n+' from the bank.','good');
+}
+
+/* ---- things that happen once per calendar day ---- */
+function dailyUpkeep(){
+  if(S.bankDay!==today()){
+    const interest=Math.floor(S.bank*.02);
+    if(S.bankDay&&interest>0){S.bank+=interest;log('The bank pays '+interest+' interest.','gold')}
+    S.bankDay=today();
+  }
+  if(S.mercDay!==today()&&S.merc){
+    const m=activeMerc();
+    if(m&&S.money>=m.wage){S.money-=m.wage;log(m.name+' collects a wage of '+m.wage+'.')}
+    else if(m){S.merc=null;log(m.name+' leaves when you cannot pay the wage.','bad')}
+  }
+  S.mercDay=today();
+  if(S.loginDay!==today()){
+    const yesterday=new Date(Date.now()-864e5).toDateString();
+    S.loginStreak=S.loginDay===yesterday?S.loginStreak+1:1;
+    S.loginDay=today();
+    const bonus=Math.min(7,S.loginStreak)*60;
+    S.money+=bonus;S.totalEarned+=bonus;
+    log('Daily login, day '+S.loginStreak+' in a row: +'+bonus+'.','gold');
+    if(S.loginStreak>=7)unlock('devoted');
+    if(S.loginStreak%7===0){S.keys++;log('A week of loyalty earns you a dungeon key!','good')}
+  }
+}
+
+/* ---- forge: fuse three matching pieces into one of the next rarity ---- */
+function rarityIndex(id){return RARITY.findIndex(r=>r.id===id)}
+function makeItemOfRarity(slot,level,rarId){
+  const rar=RARITY.find(r=>r.id===rarId)||RARITY[0];
+  const base=ITEM_BASES[slot][rnd(0,ITEM_BASES[slot].length-1)];
+  const pre=Math.random()<.6?ITEM_PREFIX[rnd(0,ITEM_PREFIX.length-1)]+' ':'';
+  const suf=Math.random()<.5?' '+ITEM_SUFFIX[rnd(0,ITEM_SUFFIX.length-1)]:'';
+  const count=1+rarityIndex(rar.id);
+  const pool=[...STAT_KEYS].sort(()=>Math.random()-.5).slice(0,count);
+  const stats={};
+  for(const k of pool)stats[k]=Math.max(1,Math.round((1+level*.35)*rar.mult*(.7+Math.random()*.6)));
+  return{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),slot,rar:rar.id,name:pre+base+suf,stats,level};
+}
+function forgeCost(){return 150+S.dungeonLevel*40}
+function forgeGroup(slot,rar){
+  const idx=[];
+  S.bag.forEach((x,i)=>{if(x.slot===slot&&x.rar===rar&&idx.length<3)idx.push(i)});
+  if(idx.length<3){log('You need three matching pieces to forge.','warn');return}
+  const ri=rarityIndex(rar);
+  if(ri<0||ri>=RARITY.length-1){log('Legendary gear cannot be forged further.','warn');return}
+  const cost=forgeCost();
+  if(S.money<cost){log('Forging costs '+cost+'.','warn');return}
+  S.money-=cost;
+  const lv=Math.max(...idx.map(i=>S.bag[i].level));
+  for(const i of idx.sort((a,b)=>b-a))S.bag.splice(i,1);
+  const it=makeItemOfRarity(slot,lv+1,RARITY[ri+1].id);
+  S.bag.push(it);S.craftCount++;
+  log('The forge fuses three '+RARITY[ri].name.toLowerCase()+' pieces into '+it.name+' ('+RARITY[ri+1].name+').','gold');
+  unlock('smith');
+}
+
+/* ---- room events: a choice between rooms in a dungeon run ---- */
+function makeRoomEvent(){
+  const kind=['shrine','chest','trap','merchant'][rnd(0,3)];
+  const dl=S.dungeonLevel;
+  if(kind==='shrine')return{title:'A glowing shrine hums beside the path.',options:[
+    {label:'Pray (heal 35% HP)',run:()=>{const h=Math.round(maxHp()*.35);S.hp=Math.min(maxHp(),S.hp+h);log('The shrine restores '+h+' HP.','good')}},
+    {label:'Walk on',run:()=>log('You leave the shrine alone.')}]};
+  if(kind==='chest')return{title:'A battered chest sits in the corner.',options:[
+    {label:'Open it',run:()=>{const g=Math.round(80*dl*(1+S.prestige*.1));S.money+=g;S.totalEarned+=g;log('The chest holds '+g+' money.','gold');if(Math.random()<.3){S.keys++;log('There is also a dungeon key inside!','good')}}},
+    {label:'Leave it',run:()=>log('You leave the chest where it is.')}]};
+  if(kind==='trap')return{title:'A pressure plate clicks under your foot.',options:[
+    {label:'Grab the loot (lose 15% HP)',run:()=>{const d=Math.round(maxHp()*.15);S.hp-=d;const g=Math.round(120*dl);S.money+=g;S.totalEarned+=g;log('The trap hits for '+d+', but you pocket '+g+'.','bad');if(S.hp<=0)die()}},
+    {label:'Step back carefully',run:()=>log('You step around the plate.')}]};
+  return{title:'A hooded merchant offers a deal.',options:[
+    {label:'Sell a potion for 150',run:()=>{if(S.potions<1){log('You have no potion to sell.','warn');return}S.potions--;S.money+=150;S.totalEarned+=150;log('The merchant takes the potion and pays 150.','gold')}},
+    {label:'Buy a potion for 60',run:()=>{if(S.money<60){log('Not enough money.','warn');return}if(S.potions>=MAX_POTIONS){log('Your pouch is full.','warn');return}S.money-=60;S.potions++;log('You buy a potion from the merchant.','good')}},
+    {label:'Decline',run:()=>log('You decline the merchant.')}]};
+}
+function pickEvent(i){
+  if(!D||!D.event)return;
+  const o=D.event.options[Number(i)];if(!o)return;
+  D.event=null;o.run();
+}
+function eventPanel(){
+  const ev=D.event;
+  return `<h2>Room ${D.room}/${D.total} · event</h2>
+    <p class="big" style="font-size:20px">${ev.title}</p>
+    <div class="grid2">${ev.options.map((o,i)=>`<button class="${i?'ghost':''}" data-act="pickEvent" data-arg="${i}">${o.label}</button>`).join('')}</div>
+    <p class="hint">Your HP ${Math.max(0,Math.floor(S.hp))}/${maxHp()}</p>`;
+}
+
+/* ---- bestiary: every foe you have defeated is logged ---- */
+function allFoeNames(){
+  const names=[...ENEMY_TYPES.map(t=>t.name),...BOSSES.map(b=>b.name)];
+  for(const k of Object.keys(DTHEMES)){
+    const t=DTHEMES[k];
+    if(t.enemies)names.push(...t.enemies.map(e=>e.name));
+    if(t.boss)names.push(t.boss.name);
+  }
+  return[...new Set(names)];
+}
+
+/* ---- hooks: wrap the existing game functions ---- */
+const _playerDamage4=playerDamage;
+playerDamage=function(e){return _playerDamage4(e)+mercDmg()};
+const _avgDamage4=avgDamage;
+avgDamage=function(){return _avgDamage4()+mercDmg()};
+const _afterKill4=afterKill;
+afterKill=function(e){
+  S.bestiary=S.bestiary||{};
+  S.bestiary[e.name]=(S.bestiary[e.name]||0)+1;
+  _afterKill4(e);
+  mercAfterRoom();
+};
+const _downEnemy5=downEnemy;
+downEnemy=function(){
+  _downEnemy5();
+  if(D&&D.room<=D.total&&!D.enemy.boss&&Math.random()<.25)D.event=makeRoomEvent();
+};
+const _attack5=attack;
+attack=function(){if(D&&D.event)return;_attack5()};
+const _render5=render;
+render=function(){checkExtraAch();_render5()};
+const _dungeonTab4=TABS.dungeon;
+TABS.dungeon=()=>(D&&D.event)?eventPanel():_dungeonTab4();
+const _charTab4=TABS.character;
+let SAVE_TEXT='';
+TABS.character=()=>_charTab4()+`<h2 style="margin-top:16px">Save file</h2>
+  <p class="hint">Export copies your whole save as one line of text. Paste a save into the box and press Import to restore it.</p>
+  <textarea id="saveTxt" rows="4" style="width:100%;font:12px monospace;background:#05070c;color:#e8ecf5;border:1px solid var(--line);border-radius:10px;padding:8px">${SAVE_TEXT}</textarea>
+  <div class="grid2"><button class="ghost" data-act="exportSave">Export</button><button data-act="importSave">Import</button></div>`;
+
+/* ---- tab screens ---- */
+TABS.forge=()=>{
+  const groups={};
+  for(const it of S.bag){const k=it.slot+'|'+it.rar;groups[k]=(groups[k]||0)+1}
+  const rows=Object.keys(groups).map(k=>{
+    const [slot,rar]=k.split('|');
+    const r=RARITY.find(x=>x.id===rar);
+    const ri=rarityIndex(rar);
+    const next=RARITY[ri+1];
+    const can=groups[k]>=3&&next&&!D;
+    return `<div class="card" style="padding:10px;margin:6px 0">
+      <div class="row"><span>${SLOTS[slot]} · <b style="color:${r.c}">${r.name}</b></span><b>${groups[k]} in bag</b></div>
+      <button data-act="forge" data-arg="${k}" ${can?'':'disabled'}>${next?'Fuse 3 into '+next.name+' ('+forgeCost()+')':'Cannot be forged further'}</button></div>`;
+  }).join('');
+  return `<h2>Forge</h2>
+    <p class="hint">Fuse three pieces of the same slot and rarity into one piece of the next rarity. The result is one level higher than the best piece you used.</p>
+    ${D?'<p class="hint">The forge is closed while you are in a dungeon.</p>':''}
+    ${rows||'<p class="hint">Your bag has nothing to fuse yet. Collect three matching pieces.</p>'}
+    <p class="hint">Pieces forged so far: ${S.craftCount}</p>`;
+};
+TABS.bank=()=>`<h2>Bank · ${S.bank} saved</h2>
+  <p class="hint">The bank pays 2% interest every new day on the balance. Money locked in the bank is safe.</p>
+  <input id="bankAmt" type="number" min="1" value="100">
+  <div class="grid2"><button data-act="deposit">Deposit</button><button class="ghost" data-act="withdraw">Withdraw</button></div>
+  <p class="hint">Money on hand: ${S.money}</p>`;
+TABS.tavern=()=>{
+  const cur=activeMerc();
+  const head=cur
+    ?`<div class="card" style="padding:10px"><div class="row"><b>${cur.name}</b><span>Wage ${cur.wage}/day</span></div>
+        <p class="hint">${cur.desc}.</p><button class="ghost" data-act="dismiss">Dismiss</button></div>`
+    :'<p class="hint">You travel alone. Hire a companion below. Wages are paid every new day.</p>';
+  const list=MERCS.map(m=>`<div class="card" style="padding:10px;margin:6px 0">
+    <div class="row"><b>${m.name}</b><span>Hire ${m.hire}</span></div>
+    <p class="hint">${m.desc}. Wage ${m.wage}/day.</p>
+    <button data-act="hire" data-arg="${m.id}" ${cur||S.money<m.hire?'disabled':''}>Hire ${m.name}</button></div>`).join('');
+  return `<h2>Tavern</h2>${head}${list}`;
+};
+TABS.bestiary=()=>{
+  const b=S.bestiary||{};
+  const names=allFoeNames();
+  const seen=names.filter(n=>b[n]).length;
+  return `<h2>Bestiary · ${seen}/${names.length} foes</h2>
+    <p class="hint">Every foe you defeat is logged here. Bosses and dungeon foes count too.</p>
+    ${names.map(n=>`<div class="row"><span>${b[n]?n:'???'}</span><b>${b[n]||0} defeated</b></div>`).join('')}`;
+};
+
+/* ---- button wiring ---- */
+ACTIONS.attack=()=>attack();
+Object.assign(ACTIONS,{
+  pickEvent,
+  hire:hireMerc,
+  dismiss:dismissMerc,
+  deposit:()=>bankDeposit($('bankAmt')?$('bankAmt').value:0),
+  withdraw:()=>bankWithdraw($('bankAmt')?$('bankAmt').value:0),
+  forge:arg=>{const [s,r]=String(arg).split('|');forgeGroup(s,r)},
+  exportSave:()=>{SAVE_TEXT=btoa(unescape(encodeURIComponent(JSON.stringify(S))))},
+  importSave:()=>{
+    const v=($('saveTxt')?$('saveTxt').value:'').trim();
+    try{
+      const obj=JSON.parse(decodeURIComponent(escape(atob(v))));
+      S=Object.assign(freshState(),obj);D=null;
+      log('Save imported.','good');
+    }catch(e){log('That save could not be read.','bad')}
+  }
+});
+
+/* run once for this visit */
+dailyUpkeep();
+
+/* ================= EXPANSION 5: journal, dungeon modifiers, weekly goals, Hi-Lo and elixirs ================= */
+
+/* ---- journal: every adventure message is kept, even after the log scrolls away ---- */
+const JOURNAL_KEY='xenAdventureJournal';
+let JOURNAL=[];
+try{JOURNAL=JSON.parse(localStorage.getItem(JOURNAL_KEY)||'[]');if(!Array.isArray(JOURNAL))JOURNAL=[]}catch(e){JOURNAL=[]}
+const _log6=log;
+log=function(msg,cls=''){
+  _log6(msg,cls);
+  JOURNAL.unshift({t:Date.now(),msg:String(msg).replace(/<[^>]*>/g,''),cls});
+  if(JOURNAL.length>200)JOURNAL.length=200;
+  try{localStorage.setItem(JOURNAL_KEY,JSON.stringify(JOURNAL))}catch(e){}
+};
+TABS.journal=()=>`<h2>Journal · ${JOURNAL.length} entries</h2>
+  <p class="hint">Every message from the adventure log is saved here, including older ones from this browser. The newest 200 are kept.</p>
+  <div class="log" style="max-height:none">${JOURNAL.slice(0,120).map(j=>`<p class="${j.cls}">${new Date(j.t).toLocaleTimeString()} · ${j.msg}</p>`).join('')||'<p class="hint">Nothing recorded yet.</p>'}</div>`;
+
+/* ---- dungeon modifiers: each run may come with one twist ---- */
+const MODIFIERS=[
+  {id:'rush', name:'Gold Rush',    desc:'Rewards are x1.5',                              reward:1.5},
+  {id:'glass',name:'Glass Cannon', desc:'You deal x1.5 damage but take x1.3 damage',     dmgMul:1.5,takeMul:1.3},
+  {id:'iron', name:'Iron Wall',    desc:'Enemies deal x0.7 damage',                      takeMul:.7},
+  {id:'swarm',name:'Swarm',        desc:'Every enemy has x1.3 HP',                       hpMul:1.3},
+  {id:'hush', name:'Silent Halls', desc:'Rewards are x1.2 and enemies deal x0.9 damage', reward:1.2,takeMul:.9}
+];
+function rollModifier(){return Math.random()<.35?null:MODIFIERS[rnd(0,MODIFIERS.length-1)]}
+let NEXT_MOD=null;
+const _enter5=enterDungeon;
+enterDungeon=function(){
+  if(D||S.keys<1){_enter5();return}
+  NEXT_MOD=rollModifier();
+  _enter5();
+};
+const _spawn5=spawn;
+spawn=function(){
+  if(D&&D.mod===undefined)D.mod=NEXT_MOD;
+  _spawn5();
+  const m=D&&D.mod;
+  if(m&&m.hpMul&&D.enemy){D.enemy.hp=Math.round(D.enemy.hp*m.hpMul);D.enemy.max=D.enemy.hp}
+};
+const _playerDamage5=playerDamage;
+playerDamage=function(e){
+  const base=_playerDamage5(e);
+  const m=D&&D.mod;
+  const elixir=S.elixirRooms>0?1.25:1;
+  return Math.max(1,Math.round(base*(m&&m.dmgMul?m.dmgMul:1)*elixir));
+};
+const _enemyTurn5=enemyTurn;
+enemyTurn=function(){
+  const m=D&&D.mod;
+  if(!(m&&m.takeMul&&D.enemy)){_enemyTurn5();return}
+  const en=D.enemy,base=en.dmg;
+  en.dmg=Math.round(base*m.takeMul);
+  try{_enemyTurn5()}finally{en.dmg=base}
+};
+const _finish5=finishDungeon;
+finishDungeon=function(){
+  const m=D&&D.mod;
+  const before=S.money;
+  _finish5();
+  if(m){
+    S.modWins=(S.modWins||0)+1;
+    if(m.reward){
+      const extra=Math.round((S.money-before)*(m.reward-1));
+      if(extra>0){S.money+=extra;S.totalEarned+=extra;log(m.name+' bonus: +'+extra+'.','gold')}
+    }
+  }
+};
+const _dungeonTab5=TABS.dungeon;
+TABS.dungeon=()=>_dungeonTab5()+(D&&D.mod
+  ?`<p class="hint">Modifier: <b>${D.mod.name}</b> · ${D.mod.desc}</p>`
+  :(D?'':'<p class="hint">Each run may come with a modifier, shown once you enter.</p>'));
+
+/* ---- weekly goals: three goals per week, paid out automatically ---- */
+const WEEKLY_POOL=[
+  {id:'dungeons',text:'Clear {n} dungeon runs',      metric:()=>S.dungeonClears,n:3, reward:400},
+  {id:'arena',   text:'Win {n} arena fights',        metric:()=>S.arena.wins,   n:3, reward:450},
+  {id:'shifts',  text:'Work {n} shifts',             metric:()=>S.workCount,    n:40,reward:300},
+  {id:'forge',   text:'Forge {n} pieces of gear',    metric:()=>S.craftCount,   n:1, reward:350},
+  {id:'bosses',  text:'Defeat {n} bosses',           metric:()=>S.bossesKilled, n:2, reward:600},
+  {id:'mods',    text:'Finish {n} modified runs',    metric:()=>S.modWins||0,   n:2, reward:500}
+];
+function weekKey(){
+  const d=new Date();
+  const monday=new Date(d.getFullYear(),d.getMonth(),d.getDate()-((d.getDay()+6)%7));
+  return monday.toDateString();
+}
+function rollWeek(){
+  const wk=weekKey();
+  if(S.weekly&&S.weekly.week===wk)return;
+  const pool=[...WEEKLY_POOL].sort(()=>Math.random()-.5).slice(0,3);
+  S.weekly={week:wk,goals:pool.map(g=>({id:g.id,base:g.metric(),done:false}))};
+}
+function checkWeekly(){
+  rollWeek();
+  for(const g of S.weekly.goals){
+    if(g.done)continue;
+    const d=WEEKLY_POOL.find(p=>p.id===g.id);
+    if(d&&d.metric()-g.base>=d.n){
+      g.done=true;S.money+=d.reward;S.totalEarned+=d.reward;
+      log('Weekly goal complete: '+d.text.replace('{n}',d.n)+'! +'+d.reward,'gold');
+    }
+  }
+}
+const _quests5=TABS.quests;
+TABS.quests=()=>{
+  rollWeek();
+  const rows=S.weekly.goals.map(g=>{
+    const d=WEEKLY_POOL.find(p=>p.id===g.id);
+    const have=Math.min(d.n,Math.max(0,d.metric()-g.base));
+    return `<div class="row"><span>${d.text.replace('{n}',d.n)}</span><b>${g.done?'Done ✔️':have+'/'+d.n+' · +'+d.reward}</b></div>`;
+  }).join('');
+  return _quests5()+`<h2 style="margin-top:16px">Weekly goals</h2>${rows}<p class="hint">New goals every Monday.</p>`;
+};
+
+/* ---- Hi-Lo: a card game at the tavern ---- */
+function hilo(dir){
+  const bet=Math.floor(Number($('hiloBet')?$('hiloBet').value:0));
+  if(!(bet>0)){log('Set a bet above zero.','warn');return}
+  if(bet>S.money){log("You can't cover that bet.",'warn');return}
+  if(!S.hiloCard)S.hiloCard=rnd(1,13);
+  const next=rnd(1,13);
+  S.money-=bet;
+  const win=(dir==='high'&&next>S.hiloCard)||(dir==='low'&&next<S.hiloCard);
+  log('Hi-Lo: the card was '+S.hiloCard+', the next is '+next+'.',win?'good':'bad');
+  if(win){const gain=Math.round(bet*1.9);S.money+=gain;S.totalEarned+=gain;log('You win '+gain+'!','gold')}
+  else log('You lose '+bet+'.','bad');
+  S.hiloCard=next;
+}
+const _tavern5=TABS.tavern;
+TABS.tavern=()=>_tavern5()+`
+  <h2 style="margin-top:16px">Hi-Lo</h2>
+  <p class="hint">A card from 1 to 13 is shown. Guess whether the next card is higher or lower. A win pays 1.9x your bet. A tie loses.</p>
+  <p class="big">Current card: ${S.hiloCard||'—'}</p>
+  <input id="hiloBet" type="number" min="1" value="100">
+  <div class="grid2"><button data-act="hiloHigh">Higher</button><button class="ghost" data-act="hiloLow">Lower</button></div>
+  <h2 style="margin-top:16px">Herbalist</h2>
+  <p class="hint">Herbs cost 30 each. Brewing an elixir uses two herbs and gives +25% damage for the next two rooms. You carry ${S.herbs} herb${S.herbs===1?'':'s'}, and the elixir has ${S.elixirRooms} room${S.elixirRooms===1?'':'s'} left.</p>
+  <div class="grid2"><button data-act="buyHerbs" ${D?'disabled':''}>Buy 3 herbs (90)</button><button data-act="brew" ${D||S.herbs<2?'disabled':''}>Brew elixir</button></div>`;
+function buyHerbs(){
+  if(D){log('The herbalist does not trade inside a dungeon.','warn');return}
+  if(S.money<90){log('Three herbs cost 90.','warn');return}
+  S.money-=90;S.herbs+=3;log('You buy three herbs.','good');
+}
+function brewElixir(){
+  if(D){log('You cannot brew inside a dungeon.','warn');return}
+  if(S.herbs<2){log('An elixir needs two herbs.','warn');return}
+  S.herbs-=2;S.elixirRooms=2;log('You brew an elixir: +25% damage for two rooms.','good');
+}
+const _downEnemy6=downEnemy;
+downEnemy=function(){
+  if(S.elixirRooms>0&&D)S.elixirRooms--;
+  _downEnemy6();
+};
+
+/* ---- button wiring and nav ---- */
+Object.assign(ACTIONS,{
+  hiloHigh:()=>hilo('high'),
+  hiloLow:()=>hilo('low'),
+  buyHerbs,
+  brew:brewElixir
+});
+const _render6=render;
+render=function(){checkWeekly();_render6()};
+
+/* ================= EXPANSION 6: boss phases, extra themes and wandering travellers ================= */
+
+/* ---- boss phases: bosses enrage at half health ---- */
+const _enemyTurn6=enemyTurn;
+enemyTurn=function(){
+  const en=D&&D.enemy;
+  if(en&&en.boss&&!en.enraged&&en.hp<=en.max/2&&en.hp>0){
+    en.enraged=true;
+    en.dmg=Math.round(en.dmg*1.3);
+    if(en.affix==='None')en.affix='Swift';
+    log(en.name+' enters a rage! Its blows grow stronger.','warn');
+  }
+  _enemyTurn6();
+};
+
+/* ---- two more themes for the character screen ---- */
+Object.assign(THEMES,{ocean:'t-ocean',rose:'t-rose'});
+(function(){
+  const st=document.createElement('style');
+  st.textContent='body.t-ocean{--accent:#38bdf8;--accent2:#0e7490}body.t-rose{--accent:#f472b6;--accent2:#be185d}';
+  document.head.appendChild(st);
+})();
+
+/* ---- wandering travellers: a second, gentler set of events ---- */
+const TRAVELLER_EVENTS=[
+  {text:'A wandering bard plays for coins. You tip generously.', run:()=>{S.money+=40;S.totalEarned+=40;return 'The bard gives you a song worth 40 money.'}},
+  {text:'A courier hands you a sealed note from a dungeon keeper.', run:()=>{S.keys++;return 'The note is a key to a dungeon door!'}},
+  {text:'A rat steals a potion from your pack.', run:()=>{if(S.potions>0){S.potions--;return 'One potion is gone.'}return 'Nothing to steal, lucky you.'}},
+  {text:'A blacksmith offers to sharpen your weapon for free.', run:()=>{S.money+=10;S.totalEarned+=10;return 'He polishes your blade and pays you 10 for the compliment.'}},
+  {text:'You find a fallen mercenary’s purse on the road.', run:()=>{const g=rnd(60,160);S.money+=g;S.totalEarned+=g;return 'The purse holds '+g+' money.'}},
+  {text:'A storm rolls in. You shelter at the tavern.', run:()=>{S.hp=maxHp();return 'You rest until fully healed.'}}
+];
+setInterval(()=>{
+  if(!S.job||D||Math.random()<.6)return;
+  const ev=TRAVELLER_EVENTS[rnd(0,TRAVELLER_EVENTS.length-1)];
+  const outcome=ev.run();
+  log(ev.text+' '+outcome,'');
+  render();
+},90000);
+
+/* ---- a tip after each new day, so a returning player knows what to do ---- */
+function dailyTip(){
+  const tips=[
+    'Tip: the arena rewards careful skill points. Try Heavy Blows and Killing Eye.',
+    'Tip: three matching pieces of the same slot and rarity can be fused at the forge.',
+    'Tip: a pet with the Owl perk pays more on every shift.',
+    'Tip: a modified dungeon run pays more or fights harder. Read the modifier before you act.',
+    'Tip: the bank pays interest each day, so savings grow while you sleep.',
+    'Tip: a weekly goal pays out automatically the moment you finish it.'
+  ];
+  return tips[(new Date().getDate()+S.dungeonClears)%tips.length];
+}
+if(!S.tipDay||S.tipDay!==today()){
+  S.tipDay=today();
+  setTimeout(()=>log(dailyTip()),600);
+}
+
+/* ================= EXPANSION 7: lifetime statistics and gear suggestions ================= */
+
+/* ---- lifetime statistics: a summary of everything you have done ---- */
+function lifetimeRows(){
+  const achieved=Object.keys(S.achievements||{}).filter(k=>S.achievements[k]).length;
+  const total=Object.keys(ACHIEVEMENTS).length;
+  const foesSeen=Object.keys(S.bestiary||{}).length;
+  const worn=Object.values(S.equip||{}).filter(Boolean).length;
+  const wins=S.arena.wins,losses=S.arena.losses;
+  const winRate=(wins+losses)?Math.round(wins/(wins+losses)*100)+'%':'—';
+  return[
+    ['Shifts worked',S.workCount],
+    ['Money earned in total',S.totalEarned],
+    ['Money in the bank',S.bank],
+    ['Dungeon runs cleared',S.dungeonClears],
+    ['Modified runs finished',S.modWins||0],
+    ['Bosses defeated',S.bossesKilled],
+    ['Different foes met',foesSeen+' of '+allFoeNames().length],
+    ['Arena record',wins+' wins · '+losses+' losses ('+winRate+')'],
+    ['Arena rating',S.arena.rating],
+    ['Gear forged',S.craftCount],
+    ['Gear worn right now',worn+' of 4 slots'],
+    ['Pets owned',S.pets.length],
+    ['Story chapters done',S.story+' of '+STORY_STEPS.length],
+    ['Achievements',achieved+' of '+total],
+    ['Prestige',S.prestige],
+    ['Login streak',S.loginStreak+' day'+(S.loginStreak===1?'':'s')]
+  ];
+}
+TABS.stats=()=>`<h2>Lifetime statistics</h2>
+  <p class="hint">Everything you have done in this save, in one place.</p>
+  ${lifetimeRows().map(([a,b])=>`<div class="row"><span>${a}</span><b>${b}</b></div>`).join('')}`;
+
+/* ---- gear suggestions under the equipment list ---- */
+function gearScore(it){return it?Object.values(it.stats).reduce((a,b)=>a+b,0):0}
+function bestBagFor(slot){
+  const worn=S.equip[slot];
+  let best=null;
+  for(const it of S.bag){
+    if(it.slot!==slot)continue;
+    if(!best||gearScore(it)>gearScore(best))best=it;
+  }
+  if(!best)return null;
+  return gearScore(best)>gearScore(worn)?best:null;
+}
+const _equipTab7=TABS.equip;
+TABS.equip=()=>{
+  const tips=Object.keys(SLOTS).map(slot=>{
+    const better=bestBagFor(slot);
+    if(!better)return '';
+    const gain=gearScore(better)-gearScore(S.equip[slot]);
+    return `<p class="good" style="margin:4px 0">Upgrade your ${SLOTS[slot].toLowerCase()}: ${better.name} adds ${gain} more stat points.</p>`;
+  }).join('');
+  return _equipTab7()+(tips?'<h2 style="margin-top:12px">Suggestions</h2>'+tips:'');
+};
+
+/* ================= EXPANSION 8: enchanting worn gear ================= */
+function enchantCost(it){return 200+(it.ench||0)*150}
+function enchantSlot(slot){
+  const it=S.equip[slot];
+  if(!it){log('Nothing is worn in that slot.','warn');return}
+  if(D){log('You cannot enchant inside a dungeon.','warn');return}
+  const cost=enchantCost(it);
+  if(S.money<cost){log('This enchantment costs '+cost+'.','warn');return}
+  S.money-=cost;
+  const keys=Object.keys(it.stats);
+  const k=keys[rnd(0,keys.length-1)];
+  it.stats[k]+=1;it.ench=(it.ench||0)+1;
+  log(it.name+' gleams: +1 '+STAT_SHORT[k]+' (enchant '+it.ench+').','gold');
+}
+const _forgeTab8=TABS.forge;
+TABS.forge=()=>{
+  const worn=Object.keys(SLOTS).filter(k=>S.equip[k]).map(k=>{
+    const it=S.equip[k];
+    return `<div class="card" style="padding:10px;margin:6px 0">
+      <div class="row"><span>${SLOTS[k]} · ${it.name}</span><b>+${it.ench||0} enchant</b></div>
+      <button data-act="enchant" data-arg="${k}" ${D?'disabled':''}>Enchant (${enchantCost(it)})</button></div>`;
+  }).join('');
+  return _forgeTab8()+`<h2 style="margin-top:16px">Enchanting</h2>
+    <p class="hint">Enchanting adds one point to a random stat on a worn piece. Each enchant costs more than the last.</p>
+    ${worn||'<p class="hint">Wear some gear to enchant it.</p>'}`;
+};
+Object.assign(ACTIONS,{enchant:enchantSlot});
+Object.assign(ACHIEVEMENTS,{enchanter:{name:'Enchanter',title:'Enchanter',money:200}});
+const _enchantSlot8b=enchantSlot;
+enchantSlot=function(slot){
+  _enchantSlot8b(slot);
+  if(S.equip[slot]&&S.equip[slot].ench>=1)unlock('enchanter');
+};
+
+/* bank shortcuts: deposit or withdraw everything in one press */
+const _bank8=TABS.bank;
+TABS.bank=()=>_bank8()+`<div class="grid2" style="margin-top:8px">
+  <button class="ghost" data-act="depositAll">Deposit everything</button>
+  <button class="ghost" data-act="withdrawAll">Withdraw everything</button></div>`;
+Object.assign(ACTIONS,{
+  depositAll:()=>bankDeposit(S.money),
+  withdrawAll:()=>bankWithdraw(S.bank)
+});
+
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');
   if(!b||b.disabled)return;
@@ -547,6 +1546,7 @@ setInterval(()=>{
 setInterval(save,10000);
 window.addEventListener('pagehide',save);
 
+/* Adventure Quest expansions 1-8 are loaded above: equipment, skills, pets, bounties, story, arena, forge, bank, tavern, bestiary, journal, modifiers, weekly goals and enchanting. */
 if(logLines.length===0)log(S.job?'Welcome back, adventurer.':'Welcome to Adventure Quest. Pick a job to start working.');
 render();
 </script>
