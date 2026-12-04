@@ -20,7 +20,16 @@ function isPremium(){return Date.now()<premiumUntil()}
 function durLabel(d){return {1:'1 day',7:'1 week',30:'1 month',180:'6 months',365:'1 year'}[d]||d+' days'}
 function addPremiumDays(days){const base=Math.max(Date.now(),premiumUntil());try{localStorage.setItem('xen_premium_until',String(base+days*24*3600*1000))}catch(e){}}
 // Codes are checked on the server, where each one works only once. SCORE_API is the same Render server as the leaderboards.
+// Temporary access code for school use. Only its SHA-256 hash is stored here, so the plain code is not written out in this file.
+// It gives 7 days each time it is redeemed and stops working after TEMP_CODE_ENDS. It is checked on this device, so it works when the server is blocked.
+const TEMP_CODE_HASH='7e73df892f7fb713821c516fafdb297b3f02a29fee1df173b84f562ff1308dae';
+const TEMP_CODE_ENDS=Date.parse('2026-12-11T23:59:59');
+async function sha256Hex(text){const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('')}
 async function redeemPremium(code){
+  const digits=String(code||'').replace(/\D/g,'');
+  if(digits.length>=10&&Date.now()<TEMP_CODE_ENDS){
+    try{if(await sha256Hex(digits)===TEMP_CODE_HASH){addPremiumDays(7);return{ok:true,days:7}}}catch(e){}
+  }
   try{
     const r=await fetch(SCORE_API+'/premium/redeem',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});
     const j=await r.json().catch(()=>({}));
