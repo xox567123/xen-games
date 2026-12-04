@@ -3931,7 +3931,15 @@ function updateAdminBtn(){const b=$('admPremBtn');if(b)b.style.display=getNick()
 async function admCall(method,path,body){
   if(!admKey){admKey=prompt('Admin key (kept only until you reload this page):');if(!admKey)throw new Error('Cancelled.')}
   const headers={'x-admin-key':admKey};if(body)headers['Content-Type']='application/json';
-  const r=await fetch(SCORE_API+path,{method,headers,body:body?JSON.stringify(body):undefined});
+  const opts={method,headers,body:body?JSON.stringify(body):undefined};
+  let r;
+  try{r=await fetch(SCORE_API+path,opts)}
+  catch(e){
+    // Free Render servers sleep when idle and can take a minute to wake; retry once before giving up
+    await new Promise(z=>setTimeout(z,4000));
+    try{r=await fetch(SCORE_API+path,opts)}
+    catch(e2){throw new Error('Could not reach the server. Free Render servers sleep when idle. Wait about a minute and try again.')}
+  }
   const j=await r.json().catch(()=>({}));
   if(r.status===401){admKey=null;throw new Error('Wrong admin key.')}
   if(!r.ok)throw new Error(j.error||'Server error '+r.status);
