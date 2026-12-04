@@ -70,6 +70,51 @@ main{flex:1;padding:8px 10px 10px;display:flex;flex-direction:column;align-items
 @keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
 @keyframes bounce{0%,20%{transform:translateY(0)}40%{transform:translateY(-16px)}50%{transform:translateY(4px)}60%{transform:translateY(-8px)}80%,100%{transform:translateY(0)}}
 @media(max-height:720px){header{height:54px}.board{width:min(300px,78vw);height:min(360px,94vw)}.keyboard{margin-top:10px}.key{height:48px}}
+/* ---- Wordle extension styles: toolbar, panels, palettes, history and replays ---- */
+.modes{flex-wrap:wrap}
+.mode-button{padding:7px 12px;font-size:14px}
+.mini{padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--text);font-weight:700;font-size:13px;cursor:pointer}
+.mini:hover{background:#2a2a2c}
+.mini.on{background:var(--accent);border-color:var(--accent)}
+.mini.danger{border-color:#c0392b;color:#ff8a80}
+.mini:disabled{opacity:.4;cursor:not-allowed}
+.xtools{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;padding:0 10px 8px}
+#hintBar{display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(350px,88vw);margin:0 auto 8px;font-size:14px;letter-spacing:2px}
+#hintBar #hintBtn{letter-spacing:0}
+#timedLabel{width:min(350px,88vw);margin:0 auto 6px;text-align:center;font-weight:700;font-size:14px;color:#d8d8d8}
+#timedLabel[hidden]{display:none}
+#solver{width:min(350px,88vw);margin:10px auto 0;font-size:13px;color:#cfcfcf;text-align:center;line-height:1.5}
+#solver[hidden]{display:none}
+.xlabel{font-weight:800;margin:14px 0 6px;text-transform:uppercase;font-size:12px;letter-spacing:1px;color:#bdbdbd}
+.xhint{font-size:13px;color:#a8a8a8;line-height:1.45}
+.xrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:8px 0}
+.xtext{width:100%;background:#0b0b0c;color:#fff;border:1px solid var(--border);border-radius:8px;padding:8px;font:12px monospace}
+.xinput{width:100%;margin:6px 0;padding:10px;border-radius:8px;border:1px solid var(--border);background:#0b0b0c;color:#fff;font-size:16px}
+.xwords{font-family:monospace;line-height:1.8;margin-top:8px;word-break:break-word}
+.row-line{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #ffffff14;font-size:14px}
+.row-line span{color:#ddd}
+.row-line b{text-align:right}
+.hist-item{padding:8px 0;border-bottom:1px solid #ffffff14;cursor:pointer}
+.grid-view{font-size:18px;line-height:1.3;margin:6px 0;letter-spacing:2px}
+.grid-view.replay{letter-spacing:0}
+.rp-row{display:flex;gap:4px;margin:3px 0}
+.rp-tile{width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;border-radius:3px;background:var(--absent)}
+.rp-tile.correct{background:var(--correct)}
+.rp-tile.present{background:var(--present)}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:6px 0}
+.cal{height:24px;border-radius:4px;background:#3a3a3c}
+.cal.won{background:var(--correct)}
+.cal.lost{background:#a94442}
+.cal.none{background:#2a2a2c}
+.modal .xbody{text-align:left}
+body[data-palette="cb"]{--correct:#f5793a;--present:#85c0f9;--accent:#f5793a}
+body[data-palette="hc"]{--correct:#1e90ff;--present:#ffd000;--absent:#000000;--border:#ffffff;--accent:#1e90ff}
+@media (prefers-reduced-motion: reduce){.tile{animation:none!important}}
+@media (max-width:480px){h1{font-size:22px;letter-spacing:.5px}.header-space,.header-actions{width:auto}.header-space{width:4px}.icon-button{width:34px;height:34px;font-size:17px}.mode-button{padding:6px 10px;font-size:13px}}
+.heat-row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}
+.heat-row span{width:16px}
+.heat-bar{height:10px;background:var(--correct);border-radius:3px;min-width:2px}
+.heat-row b{margin-left:auto}
 </style>
 </head>
 <body>
@@ -681,6 +726,973 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{
   if(b.dataset.close==='vsModal'&&mode!=='versus'&&!(vs.conn&&vs.conn.open)){vsDestroy();}
 });
 document.querySelectorAll('.modal-backdrop').forEach(bd=>bd.addEventListener('click',e=>{if(e.target===bd)bd.classList.remove('open');}));
+
+/* ================= WORDLE EXTENSION: settings, palettes, sound, hints, solver, history, trophies, confetti ================= */
+
+/* ---------- Saved settings and save data ---------- */
+const XKEY='wordleX';
+const DEFAULT_SET={sound:true,palette:'default',solver:false,difficulty:'all',confetti:true};
+function loadSettings(){try{return Object.assign({},DEFAULT_SET,JSON.parse(localStorage.getItem(XKEY+'.settings')||'{}'))}catch(e){return Object.assign({},DEFAULT_SET)}}
+let SET=loadSettings();
+function saveSettings(){try{localStorage.setItem(XKEY+'.settings',JSON.stringify(SET))}catch(e){}}
+function readJSON(k,fb){try{const v=JSON.parse(localStorage.getItem(XKEY+'.'+k));return v==null?fb:v}catch(e){return fb}}
+function writeJSON(k,v){try{localStorage.setItem(XKEY+'.'+k,JSON.stringify(v))}catch(e){}}
+function applyPalette(){document.body.dataset.palette=SET.palette}
+applyPalette();
+
+/* ---------- Sound: short tones while tiles flip ---------- */
+let AUDIO_CTX=null;
+function beep(freq,dur,type,vol){
+  if(!SET.sound)return;
+  try{
+    AUDIO_CTX=AUDIO_CTX||new (window.AudioContext||window.webkitAudioContext)();
+    const o=AUDIO_CTX.createOscillator(),g=AUDIO_CTX.createGain();
+    o.type=type||'sine';o.frequency.value=freq;g.gain.value=vol||.05;
+    o.connect(g);g.connect(AUDIO_CTX.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(.0001,AUDIO_CTX.currentTime+dur);
+    o.stop(AUDIO_CTX.currentTime+dur);
+  }catch(e){}
+}
+const _reveal9=revealGuess;
+revealGuess=function(guess,result,callback){
+  _reveal9(guess,result,()=>{callback();renderSolver();renderHintBar()});
+  result.forEach((r,i)=>setTimeout(()=>beep(r==='correct'?660:r==='present'?440:220,.12,'triangle',.05),i*300+240));
+};
+
+/* ---------- Confetti on a win ---------- */
+function confetti(){
+  if(!SET.confetti)return;
+  const c=document.createElement('canvas');
+  c.width=innerWidth;c.height=innerHeight;
+  c.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:50';
+  document.body.appendChild(c);
+  const ctx=c.getContext('2d');
+  const colours=['#538d4e','#b59f3b','#ffffff','#4fa3ff','#ff6b6b'];
+  const parts=Array.from({length:120},()=>({x:Math.random()*c.width,y:-Math.random()*c.height*.3,vx:(Math.random()-.5)*4,vy:2+Math.random()*4,s:5+Math.random()*6,r:Math.random()*6,col:colours[Math.floor(Math.random()*colours.length)]}));
+  let frames=0;
+  const tick=()=>{
+    ctx.clearRect(0,0,c.width,c.height);
+    for(const p of parts){
+      p.x+=p.vx;p.y+=p.vy;p.vy+=.05;p.r+=.2;
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);ctx.fillStyle=p.col;ctx.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);ctx.restore();
+    }
+    if(++frames<180)requestAnimationFrame(tick);else c.remove();
+  };
+  tick();
+}
+
+/* ---------- Hints: reveal letters, two per game, not in Versus ---------- */
+const MAX_HINTS=2;
+let gameStart=0,hintsUsed=0,hintMask=Array(WORD_LENGTH).fill(null);
+const hintBar=document.createElement('div');
+hintBar.id='hintBar';
+hintBar.innerHTML='<span id="hintText"></span><button id="hintBtn" class="mini" type="button">Hint</button>';
+board.parentNode.insertBefore(hintBar,board);
+const hintText=document.getElementById('hintText');
+const hintBtn=document.getElementById('hintBtn');
+function giveHint(){
+  if(mode==='versus'){toast('No hints in Versus');return}
+  if(gameOver||!answer)return;
+  if(hintsUsed>=MAX_HINTS){toast('No hints left this game');return}
+  const open=[...Array(WORD_LENGTH).keys()].filter(i=>hintMask[i]===null);
+  if(!open.length){toast('Every letter is already revealed');return}
+  const i=open[Math.floor(Math.random()*open.length)];
+  hintMask[i]=answer[i];hintsUsed++;
+  toast('Hint: letter '+(i+1)+' is '+answer[i].toUpperCase());
+  renderHintBar();
+}
+function renderHintBar(){
+  if(!hintText||!hintBtn)return;
+  const pattern=hintMask.map(c=>c?c.toUpperCase():'_').join(' ');
+  hintText.textContent=mode==='versus'?'':'Pattern: '+pattern;
+  hintBtn.textContent='Hint ('+(MAX_HINTS-hintsUsed)+' left)';
+  hintBtn.disabled=mode==='versus'||gameOver||hintsUsed>=MAX_HINTS;
+}
+hintBtn.onclick=giveHint;
+
+/* ---------- Solver: narrows the answer list from the guesses so far ---------- */
+const COMMON_LETTERS='etaoinsrhldc';
+const COMMON_POOL=ANSWERS.filter(w=>[...w].every(ch=>COMMON_LETTERS.includes(ch)));
+function consistent(word){
+  return guesses.every(g=>{const r=evaluateGuess(g.word,word);return r.every((v,i)=>v===g.result[i])});
+}
+function candidates(){return ANSWERS.filter(consistent)}
+function rankPool(pool){
+  const freq={};
+  for(const w of pool)for(const c of new Set(w))freq[c]=(freq[c]||0)+1;
+  return pool.map(w=>({w,score:[...new Set(w)].reduce((s,c)=>s+(freq[c]||0),0)})).sort((a,b)=>b.score-a.score).map(x=>x.w);
+}
+const solverPanel=document.createElement('div');
+solverPanel.id='solver';
+solverPanel.hidden=true;
+document.getElementById('keyboard').after(solverPanel);
+function renderSolver(){
+  if(!solverPanel)return;
+  solverPanel.hidden=!SET.solver||mode==='versus';
+  if(solverPanel.hidden)return;
+  if(!guesses.length){
+    const openers=rankPool(ANSWERS).slice(0,5);
+    solverPanel.innerHTML='<b>Solver</b> · best openers: '+openers.map(w=>w.toUpperCase()).join(' · ');
+    return;
+  }
+  const pool=candidates();
+  const top=rankPool(pool).slice(0,5);
+  solverPanel.innerHTML='<b>Solver</b> · '+pool.length+' word'+(pool.length===1?'':'s')+' left'+(top.length?'<br>Try: '+top.map(w=>w.toUpperCase()).join(' · '):'<br>No answer fits those clues.');
+}
+
+/* ---------- Word pool: all answers or only common letters ---------- */
+const _choose9=chooseAnswer;
+chooseAnswer=function(){
+  const pool=SET.difficulty==='common'&&COMMON_POOL.length>=20?COMMON_POOL:ANSWERS;
+  let next;
+  do{next=pool[Math.floor(Math.random()*pool.length)];}while(next===answer&&pool.length>1);
+  answer=next;
+};
+
+/* ---------- Game bookkeeping: timer, history, best times, trophies ---------- */
+const _handle9=handleInput;
+handleInput=function(key){
+  if(!gameStart&&!gameOver&&/^[a-z]$/.test(key||''))gameStart=Date.now();
+  _handle9(key);
+};
+const _resetBoard9=resetBoard;
+resetBoard=function(){
+  _resetBoard9();
+  gameStart=0;hintsUsed=0;hintMask=Array(WORD_LENGTH).fill(null);
+  renderHintBar();renderSolver();
+};
+const _setModes9=setModeButtons;
+setModeButtons=function(){_setModes9();renderHintBar();renderSolver()};
+
+const ACHV={
+  first:    {name:'First Win',       desc:'Win any puzzle',                 test:c=>c.wins>=1},
+  lightning:{name:'Lightning',       desc:'Solve in two guesses',           test:c=>c.last&&c.last.n<=2},
+  sharp:    {name:'Sharp Eye',       desc:'Solve in three guesses',         test:c=>c.last&&c.last.n<=3},
+  pure:     {name:'Pure Logic',      desc:'Win without using a hint',       test:c=>c.last&&c.last.hints===0},
+  speed:    {name:'Speedrunner',     desc:'Solve in under 60 seconds',      test:c=>c.last&&c.last.secs>0&&c.last.secs<60},
+  hard:     {name:'Hard Mode Hero',  desc:'Win in hard mode',               test:c=>c.last&&c.last.hard},
+  warm:     {name:'Warm Up',         desc:'Win using the common word pool', test:c=>c.last&&c.last.common},
+  streak5:  {name:'On Fire',         desc:'Reach a streak of five wins',    test:c=>c.streak>=5},
+  regular:  {name:'Regular',         desc:'Play 25 puzzles',                test:c=>c.played>=25},
+  veteran:  {name:'Veteran',         desc:'Win 50 puzzles',                 test:c=>c.wins>=50}
+};
+function checkAchievements(ctx){
+  const got=readJSON('ach',{});
+  let fresh=[];
+  for(const k of Object.keys(ACHV)){
+    if(!got[k]&&ACHV[k].test(ctx)){got[k]=Date.now();fresh.push(ACHV[k].name)}
+  }
+  if(fresh.length){writeJSON('ach',got);toast('Trophy: '+fresh.join(', '))}
+}
+const _finish9=finishSolo;
+finishSolo=function(won){
+  const secs=gameStart?Math.round((Date.now()-gameStart)/1000):0;
+  const n=guesses.length;
+  const entry={t:Date.now(),mode,answer,won,n,secs,hints:hintsUsed,hard:hardMode,common:SET.difficulty==='common',grid:shareGrid(),words:guesses.map(g=>g.word)};
+  const hist=readJSON('history',[]);
+  hist.unshift(entry);
+  if(hist.length>60)hist.length=60;
+  writeJSON('history',hist);
+  if(won){
+    const best=readJSON('best',{});
+    const cur=best[mode];
+    if(!cur||n<cur.n||(n===cur.n&&secs<cur.secs))best[mode]={n,secs};
+    writeJSON('best',best);
+  }
+  _finish9(won);
+  const s=getStats();
+  checkAchievements({wins:s.wins,played:s.played,streak:s.currentStreak,last:won?entry:null});
+  if(won)confetti();
+  renderHintBar();
+};
+
+/* ---------- Modals: settings, history and trophies ---------- */
+function makeModal(id,title){
+  const bd=document.createElement('div');
+  bd.id=id;bd.className='modal-backdrop';
+  bd.setAttribute('role','dialog');bd.setAttribute('aria-modal','true');
+  bd.innerHTML='<div class="modal"><button class="close-button" type="button" aria-label="Close">×</button><h2>'+title+'</h2><div class="xbody"></div></div>';
+  bd.querySelector('.close-button').onclick=()=>closeModal(id);
+  bd.addEventListener('click',e=>{if(e.target===bd)closeModal(id)});
+  document.body.appendChild(bd);
+  return bd;
+}
+const settingsModal=makeModal('settingsModal','Settings');
+const historyModal=makeModal('historyModal','History');
+const trophyModal=makeModal('trophyModal','Trophies');
+
+function renderSettings(){
+  const B=settingsModal.querySelector('.xbody');
+  B.innerHTML=`
+    <p><label><input type="checkbox" id="setSound" ${SET.sound?'checked':''}> Sound effects</label></p>
+    <p><label><input type="checkbox" id="setConfetti" ${SET.confetti?'checked':''}> Confetti on a win</label></p>
+    <p><label><input type="checkbox" id="setSolver" ${SET.solver?'checked':''}> Show the solver panel</label></p>
+    <p class="xlabel">Colour palette</p>
+    <div class="xrow">${[['default','Classic'],['cb','Colour-blind'],['hc','High contrast']].map(([k,l])=>`<button class="mini ${SET.palette===k?'on':''}" data-pal="${k}" type="button">${l}</button>`).join('')}</div>
+    <p class="xlabel">Word pool</p>
+    <div class="xrow">${[['all','All answers'],['common','Common letters']].map(([k,l])=>`<button class="mini ${SET.difficulty===k?'on':''}" data-diff="${k}" type="button">${l}</button>`).join('')}</div>
+    <p class="xhint">Common letters only uses the most frequent English letters, so puzzles are easier. It applies to new solo games.</p>
+    <p class="xlabel">Your save</p>
+    <div class="xrow"><button class="mini" id="xExport" type="button">Export</button><button class="mini" id="xImport" type="button">Import</button><button class="mini danger" id="xReset" type="button">Reset all</button></div>
+    <textarea id="xText" class="xtext" rows="3" placeholder="Export writes a code here. Paste a code and press Import to restore it."></textarea>`;
+  B.querySelector('#setSound').onchange=e=>{SET.sound=e.target.checked;saveSettings()};
+  B.querySelector('#setConfetti').onchange=e=>{SET.confetti=e.target.checked;saveSettings()};
+  B.querySelector('#setSolver').onchange=e=>{SET.solver=e.target.checked;saveSettings();renderSolver()};
+  B.querySelectorAll('[data-pal]').forEach(b=>b.onclick=()=>{SET.palette=b.dataset.pal;saveSettings();applyPalette();renderSettings()});
+  B.querySelectorAll('[data-diff]').forEach(b=>b.onclick=()=>{SET.difficulty=b.dataset.diff;saveSettings();renderSettings()});
+  B.querySelector('#xExport').onclick=()=>{
+    const pack={stats:localStorage.getItem('wordleUnlimitedStats'),history:readJSON('history',[]),ach:readJSON('ach',{}),best:readJSON('best',{}),daily:localStorage.getItem('wordleDaily')};
+    B.querySelector('#xText').value=btoa(unescape(encodeURIComponent(JSON.stringify(pack))));
+  };
+  B.querySelector('#xImport').onclick=()=>{
+    try{
+      const pack=JSON.parse(decodeURIComponent(escape(atob(B.querySelector('#xText').value.trim()))));
+      if(pack.stats)localStorage.setItem('wordleUnlimitedStats',pack.stats);
+      if(pack.daily)localStorage.setItem('wordleDaily',pack.daily);
+      writeJSON('history',pack.history||[]);writeJSON('ach',pack.ach||{});writeJSON('best',pack.best||{});
+      toast('Save imported');renderSettings();
+    }catch(e){toast('That code could not be read')}
+  };
+  B.querySelector('#xReset').onclick=()=>{
+    if(!confirm('Erase all stats, history and trophies?'))return;
+    ['wordleUnlimitedStats','wordleDaily'].forEach(k=>localStorage.removeItem(k));
+    ['history','ach','best'].forEach(k=>localStorage.removeItem(XKEY+'.'+k));
+    toast('Save erased');renderSettings();
+  };
+}
+function renderHistory(){
+  const B=historyModal.querySelector('.xbody');
+  const hist=readJSON('history',[]);
+  const modes={};
+  for(const h of hist){
+    const k=h.mode+(h.hard?' · hard':'');
+    modes[k]=modes[k]||{played:0,wins:0,guesses:0};
+    modes[k].played++;
+    if(h.won){modes[k].wins++;modes[k].guesses+=h.n}
+  }
+  const modeRows=Object.keys(modes).map(k=>{
+    const m=modes[k];
+    return `<div class="row-line"><span>${k}</span><b>${m.played} played · ${m.wins} won${m.wins?' · avg '+(m.guesses/m.wins).toFixed(1)+' guesses':''}</b></div>`;
+  }).join('')||'<p class="xhint">Finish a puzzle and it will appear here.</p>';
+  // a 28-day calendar of daily puzzles
+  const dailyByDay={};
+  for(const h of hist)if(h.mode==='daily')dailyByDay[new Date(h.t).toDateString()]=h;
+  const cells=[];
+  for(let i=27;i>=0;i--){
+    const d=new Date(Date.now()-i*864e5);
+    const h=dailyByDay[d.toDateString()];
+    const cls=h?(h.won?'won':'lost'):'none';
+    cells.push(`<div class="cal ${cls}" title="${d.toDateString()}${h?(h.won?' · solved in '+h.n:' · missed'):''}"></div>`);
+  }
+  const rows=hist.slice(0,30).map((h,i)=>`<div class="hist-item" data-i="${i}">
+      <div class="row-line"><span>${new Date(h.t).toLocaleDateString()} · ${h.mode}${h.hard?' · hard':''}</span><b>${h.won?h.n+'/6':'X/6'}${h.secs?' · '+h.secs+'s':''}</b></div>
+      <div class="grid-view">${h.grid?h.grid.split('\n').map(line=>`<div>${[...line].join(' ')}</div>`).join(''):''}</div>
+      <div class="xhint">Word: ${h.answer.toUpperCase()}</div></div>`).join('')||'';
+  B.innerHTML=`<p class="xlabel">Modes</p>${modeRows}
+    <p class="xlabel">Daily calendar (last 28 days)</p><div class="cal-grid">${cells.join('')}</div>
+    <p class="xhint">Green: solved · Red: missed · Grey: no daily played</p>
+    <p class="xlabel">Recent puzzles</p>${rows||'<p class="xhint">No puzzles yet.</p>'}`;
+}
+function renderTrophies(){
+  const B=trophyModal.querySelector('.xbody');
+  const got=readJSON('ach',{});
+  const best=readJSON('best',{});
+  const list=Object.keys(ACHV).map(k=>`<div class="row-line"><span>${got[k]?'🏆':'🔒'} ${ACHV[k].name}</span><b>${ACHV[k].desc}</b></div>`).join('');
+  const bests=Object.keys(best).map(m=>`<div class="row-line"><span>Best in ${m}</span><b>${best[m].n} guesses · ${best[m].secs}s</b></div>`).join('')||'<p class="xhint">Win a puzzle to set a best time.</p>';
+  B.innerHTML=`<p class="xlabel">Earned ${Object.keys(got).length} of ${Object.keys(ACHV).length}</p>${list}<p class="xlabel">Personal bests</p>${bests}`;
+}
+
+/* ---------- Extra stats rows inside the stats modal ---------- */
+const _openStats9=openStats;
+openStats=function(){
+  _openStats9();
+  const hist=readJSON('history',[]);
+  const wins=hist.filter(h=>h.won);
+  const avg=wins.length?(wins.reduce((a,h)=>a+h.n,0)/wins.length).toFixed(2):'—';
+  const timed=wins.filter(h=>h.secs);
+  const fastest=timed.length?Math.min(...timed.map(h=>h.secs))+'s':'—';
+  const box=document.querySelector('#statsModal .modal');
+  let extra=document.getElementById('xStatsExtra');
+  if(!extra){extra=document.createElement('div');extra.id='xStatsExtra';box.insertBefore(extra,document.getElementById('modalNewGameButton'))}
+  extra.innerHTML=`<div class="row-line"><span>Average guesses to win</span><b>${avg}</b></div>
+    <div class="row-line"><span>Fastest solve</span><b>${fastest}</b></div>
+    <div class="row-line"><span>Hints used so far</span><b>${hist.reduce((a,h)=>a+(h.hints||0),0)}</b></div>`;
+};
+
+/* ---------- Toolbar: settings, history and trophies ---------- */
+const xtools=document.createElement('div');
+xtools.className='xtools';
+xtools.id='xtools';
+xtools.innerHTML='<button class="mini" id="xSettingsBtn" type="button">⚙ Settings</button><button class="mini" id="xHistoryBtn" type="button">🕘 History</button><button class="mini" id="xTrophyBtn" type="button">🏆 Trophies</button>';
+document.querySelector('.modes').after(xtools);
+document.getElementById('xSettingsBtn').onclick=()=>{renderSettings();openModal('settingsModal')};
+document.getElementById('xHistoryBtn').onclick=()=>{renderHistory();openModal('historyModal')};
+document.getElementById('xTrophyBtn').onclick=()=>{renderTrophies();openModal('trophyModal')};
+
+/* the header stats button was wired at startup, so rebind it to the extended stats view */
+$('statsButton').onclick=openStats;
+
+/* first paint of the new panels */
+applyPalette();
+renderHintBar();
+renderSolver();
+
+/* ================= WORDLE EXTENSION 2: timed mode, weekly five, dictionary lookup, tutorial, replays ================= */
+
+/* ---------- Extra mode buttons ---------- */
+const modesRow=document.querySelector('.modes');
+modesRow.insertAdjacentHTML('beforeend','<button id="timedMode" class="mode-button" type="button">Timed</button><button id="weeklyMode" class="mode-button" type="button">Weekly 5</button>');
+const timedLabel=document.createElement('div');
+timedLabel.id='timedLabel';
+timedLabel.hidden=true;
+board.parentNode.insertBefore(timedLabel,hintBar);
+
+const _setModes10=setModeButtons;
+setModeButtons=function(){
+  _setModes10();
+  document.getElementById('timedMode').classList.toggle('on',mode==='timed');
+  document.getElementById('weeklyMode').classList.toggle('on',mode==='weekly');
+};
+
+/* ---------- Timed mode: two minutes, as many puzzles as you can solve ---------- */
+let timedEnd=0,timedScore=0,timedTimer=null;
+function startTimed(){
+  mode='timed';
+  vsDestroy();
+  timedScore=0;timedEnd=Date.now()+120000;
+  $('newGameButton').hidden=true;
+  setModeButtons();
+  chooseAnswer();resetBoard();
+  clearInterval(timedTimer);
+  timedTimer=setInterval(tickTimed,250);
+  tickTimed();
+  toast('Timed: solve as many as you can in two minutes');
+}
+function tickTimed(){
+  if(mode!=='timed'){clearInterval(timedTimer);timedLabel.hidden=true;return}
+  const left=Math.max(0,Math.ceil((timedEnd-Date.now())/1000));
+  timedLabel.hidden=false;
+  timedLabel.textContent='Time '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' · solved '+timedScore;
+  if(left<=0){clearInterval(timedTimer);endTimed()}
+}
+function endTimed(){
+  acceptingInput=false;gameOver=true;
+  const best=readJSON('timedBest',0);
+  if(timedScore>best)writeJSON('timedBest',timedScore);
+  showMessage('Time! You solved '+timedScore+' word'+(timedScore===1?'':'s')+(timedScore>best?' · a new best!':'')+'.');
+  mode='solo';setModeButtons();
+  $('newGameButton').hidden=false;
+  timedLabel.textContent='Timed run over · best '+Math.max(best,timedScore);
+}
+function timedRound(won){
+  if(won)timedScore++;
+  timedLabel.textContent='Time '+Math.max(0,Math.ceil((timedEnd-Date.now())/1000))+'s · solved '+timedScore;
+  setTimeout(()=>{
+    if(mode!=='timed'||Date.now()>=timedEnd)return;
+    chooseAnswer();resetBoard();
+  },1400);
+}
+
+/* ---------- Weekly Five: the same five words for everyone each week ---------- */
+function weekSeed(){
+  const d=new Date();
+  const monday=new Date(d.getFullYear(),d.getMonth(),d.getDate()-((d.getDay()+6)%7));
+  return monday.toDateString();
+}
+function weeklyWords(){
+  let h=0;
+  for(const ch of weekSeed())h=(h*31+ch.charCodeAt(0))>>>0;
+  const out=[],used=new Set();
+  while(out.length<5){
+    h=(h*1103515245+12345)>>>0;
+    const w=ANSWERS[h%ANSWERS.length];
+    if(!used.has(w)){used.add(w);out.push(w)}
+  }
+  return out;
+}
+let weeklyState=null;
+function startWeekly(){
+  mode='weekly';
+  vsDestroy();
+  const wk=weekSeed();
+  let w=readJSON('weekly',null);
+  if(!w||w.week!==wk)w={week:wk,done:[]};
+  weeklyState=w;
+  writeJSON('weekly',w);
+  $('newGameButton').hidden=true;
+  setModeButtons();
+  nextWeekly();
+}
+function nextWeekly(){
+  const words=weeklyWords();
+  const idx=weeklyState.done.length;
+  if(idx>=words.length){
+    timedLabel.hidden=false;
+    timedLabel.textContent='Weekly Five complete · '+weeklyState.done.filter(d=>d.won).length+' of 5 solved';
+    toast('Weekly Five complete! Come back next Monday.');
+    mode='solo';setModeButtons();
+    $('newGameButton').hidden=false;
+    return;
+  }
+  answer=words[idx];
+  resetBoard();
+  timedLabel.hidden=false;
+  timedLabel.textContent='Weekly Five · word '+(idx+1)+' of 5';
+}
+function weeklyRound(won){
+  weeklyState.done.push({word:answer,won});
+  writeJSON('weekly',weeklyState);
+  setTimeout(()=>{if(mode==='weekly')nextWeekly()},1400);
+}
+
+/* route game ends through the mode that is running */
+const _finish10=finishSolo;
+finishSolo=function(won){
+  if(mode==='timed'){timedRound(won);return}
+  if(mode==='weekly'){weeklyRound(won);return}
+  _finish10(won);
+};
+document.getElementById('timedMode').onclick=()=>{
+  if(mode==='timed')return;
+  if(mode==='versus'&&!confirm('Leave the Versus match?'))return;
+  if(mode==='versus')vsLeave();
+  startTimed();
+};
+document.getElementById('weeklyMode').onclick=()=>{
+  if(mode==='weekly')return;
+  if(mode==='versus'&&!confirm('Leave the Versus match?'))return;
+  if(mode==='versus')vsLeave();
+  startWeekly();
+};
+
+/* ---------- Dictionary lookup: find words that fit a pattern ---------- */
+const lookupModal=makeModal('lookupModal','Word lookup');
+function renderLookup(){
+  const B=lookupModal.querySelector('.xbody');
+  B.innerHTML=`<p class="xhint">Type what you know. Use a letter for a known spot and a dot for an unknown one, for example c.a.e. Letters in the second box must appear in the word.</p>
+    <input id="lkPattern" class="xinput" maxlength="5" placeholder="c.a.e" autocomplete="off">
+    <input id="lkHave" class="xinput" maxlength="12" placeholder="letters it must contain (optional)" autocomplete="off">
+    <div class="xrow"><button class="mini" id="lkGo" type="button">Search</button></div>
+    <div id="lkOut" class="xhint"></div>`;
+  const go=()=>{
+    const pat=(B.querySelector('#lkPattern').value||'').toLowerCase().replace(/[^a-z.]/g,'');
+    const have=(B.querySelector('#lkHave').value||'').toLowerCase().replace(/[^a-z]/g,'');
+    const out=B.querySelector('#lkOut');
+    if(!pat&&!have){out.textContent='Enter a pattern or some letters first.';return}
+    const re=pat?new RegExp('^'+pat.replace(/\./g,'[a-z]')+'$'):null;
+    const hits=[...ALLOWED].filter(w=>(!re||re.test(w))&&[...have].every(ch=>w.includes(ch)));
+    const answersSet=new Set(ANSWERS);
+    hits.sort((a,b)=>(answersSet.has(b)-answersSet.has(a))||a.localeCompare(b));
+    const shown=hits.slice(0,60).map(w=>answersSet.has(w)?`<b>${w.toUpperCase()}</b>`:w.toUpperCase());
+    out.innerHTML=hits.length
+      ?`${hits.length} match${hits.length===1?'':'es'} (bold words are possible answers)<br><div class="xwords">${shown.join(' · ')}</div>${hits.length>60?'<br>Showing the first 60.':''}`
+      :'No words match that.';
+  };
+  B.querySelector('#lkGo').onclick=go;
+  B.querySelector('#lkPattern').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+  B.querySelector('#lkHave').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+}
+document.getElementById('xtools').appendChild(Object.assign(document.createElement('button'),{className:'mini',id:'xLookupBtn',type:'button',textContent:'🔎 Lookup'}));
+document.getElementById('xLookupBtn').onclick=()=>{renderLookup();openModal('lookupModal')};
+
+/* ---------- Tutorial: a short walk through the rules ---------- */
+const tutorialModal=makeModal('tutorialModal','Learn to play');
+const TUTORIAL=[
+  {title:'Step 1: guess a word',text:'Type any five-letter word and press Enter. Every guess must be a real word from the list.',tiles:[['c','absent'],['r','absent'],['a','present'],['n','absent'],['e','absent']]},
+  {title:'Step 2: read the colours',text:'Green means the letter is in the right spot. Yellow means it is in the word but in another spot. Grey means it is not in the word at all.',tiles:[['s','correct'],['t','present'],['o','absent'],['n','absent'],['e','correct']]},
+  {title:'Step 3: use the solver',text:'Turn on the solver in Settings to see how many answers still fit your clues and which words would narrow them down most.',tiles:[['s','correct'],['l','correct'],['a','correct'],['t','correct'],['e','correct']]},
+  {title:'Step 4: try the modes',text:'Daily is one shared word a day. Timed gives you two minutes to solve as many as you can. Weekly Five is the same five words for everyone all week.',tiles:[['t','correct'],['i','present'],['m','absent'],['e','absent'],['d','absent']]}
+];
+let tutStep=0;
+function renderTutorial(){
+  const B=tutorialModal.querySelector('.xbody');
+  const st=TUTORIAL[tutStep];
+  B.innerHTML=`<p class="xlabel">${st.title}</p>
+    <p>${st.text}</p>
+    <div class="example-row">${st.tiles.map(([l,c])=>`<div class="example-tile ${c}">${l.toUpperCase()}</div>`).join('')}</div>
+    <div class="xrow"><button class="mini" id="tutBack" type="button" ${tutStep===0?'disabled':''}>Back</button>
+      <span class="xhint">${tutStep+1} of ${TUTORIAL.length}</span>
+      <button class="mini" id="tutNext" type="button">${tutStep===TUTORIAL.length-1?'Done':'Next'}</button></div>`;
+  B.querySelector('#tutBack').onclick=()=>{tutStep=Math.max(0,tutStep-1);renderTutorial()};
+  B.querySelector('#tutNext').onclick=()=>{
+    if(tutStep===TUTORIAL.length-1){closeModal('tutorialModal');tutStep=0;return}
+    tutStep++;renderTutorial();
+  };
+}
+document.getElementById('xtools').appendChild(Object.assign(document.createElement('button'),{className:'mini',id:'xTutBtn',type:'button',textContent:'📖 Learn'}));
+document.getElementById('xTutBtn').onclick=()=>{tutStep=0;renderTutorial();openModal('tutorialModal')};
+
+/* ---------- History: openers analysis and replays ---------- */
+const _renderHistory10=renderHistory;
+renderHistory=function(){
+  _renderHistory10();
+  const B=historyModal.querySelector('.xbody');
+  const hist=readJSON('history',[]);
+  const openers={};
+  for(const h of hist){
+    if(!h.words||!h.words.length)continue;
+    const w=h.words[0];
+    openers[w]=openers[w]||{used:0,won:0};
+    openers[w].used++;
+    if(h.won)openers[w].won++;
+  }
+  const rows=Object.keys(openers).sort((a,b)=>openers[b].used-openers[a].used).slice(0,6)
+    .map(w=>`<div class="row-line"><span>${w.toUpperCase()}</span><b>${openers[w].used} used · ${Math.round(openers[w].won/openers[w].used*100)}% won</b></div>`).join('');
+  const block=document.createElement('div');
+  block.innerHTML=`<p class="xlabel">Your favourite openers</p>${rows||'<p class="xhint">Your first guesses will show up here.</p>'}`;
+  B.appendChild(block);
+  B.querySelectorAll('.hist-item').forEach(item=>item.addEventListener('click',()=>{
+    const h=hist[Number(item.dataset.i)];
+    if(!h)return;
+    const grid=item.querySelector('.grid-view');
+    if(h.words&&h.words.length&&h.grid){
+      const rows=h.words.map((w,r)=>{
+        const colours=(h.grid.split('\n')[r]||'');
+        const cells=[...w].map((ch,i)=>{
+          const sq=[...colours][i];
+          const cls=sq==='🟩'?'correct':sq==='🟨'?'present':'absent';
+          return `<span class="rp-tile ${cls}">${ch.toUpperCase()}</span>`;
+        }).join('');
+        return `<div class="rp-row">${cells}</div>`;
+      }).join('');
+      grid.innerHTML=rows;
+      grid.classList.add('replay');
+    }
+  }));
+};
+
+/* ---------- Stats: short tile legend under the guess chart ---------- */
+const legend=document.createElement('p');
+legend.className='xhint';
+legend.textContent='Tip: the solver, hints and word lookup all stay in your control. Nothing is sent anywhere.';
+document.getElementById('dist').after(legend);
+
+/* ================= WORDLE EXTENSION 3: challenge codes, sound presets, heatmap, trend chart, shortcuts ================= */
+
+/* ---------- More palettes and sound presets ---------- */
+const PALETTES3={
+  sepia:{name:'Sepia',css:'body[data-palette="sepia"]{--background:#2b2118;--correct:#7f8f4e;--present:#c79a4b;--absent:#4b3d31;--modal:#352a20;--accent:#7f8f4e}'},
+  night:{name:'Midnight',css:'body[data-palette="night"]{--background:#06080f;--correct:#2e8b57;--present:#6c5ce7;--absent:#1d2233;--modal:#0c1020;--accent:#2e8b57}'}
+};
+(function(){
+  const st=document.createElement('style');
+  st.textContent=Object.values(PALETTES3).map(p=>p.css).join('');
+  document.head.appendChild(st);
+})();
+const SOUND_PRESETS={
+  bright:{name:'Bright',wave:'triangle',base:440},
+  soft:{name:'Soft',wave:'sine',base:330},
+  retro:{name:'Retro',wave:'square',base:523}
+};
+SET.sound_preset=SET.sound_preset||'bright';
+const _beep3=beep;
+beep=function(freq,dur,type,vol){
+  const p=SOUND_PRESETS[SET.sound_preset]||SOUND_PRESETS.bright;
+  _beep3(freq*(p.base/440),dur,p.wave,vol);
+};
+function renderPresets(){
+  return Object.keys(SOUND_PRESETS).map(k=>`<button class="mini ${SET.sound_preset===k?'on':''}" data-preset="${k}" type="button">${SOUND_PRESETS[k].name}</button>`).join('');
+}
+const _renderSettings10=renderSettings;
+renderSettings=function(){
+  _renderSettings10();
+  const B=settingsModal.querySelector('.xbody');
+  const extra=document.createElement('div');
+  extra.innerHTML=`<p class="xlabel">Sound style</p><div class="xrow">${renderPresets()}</div>
+    <p class="xlabel">More palettes</p>
+    <div class="xrow">${Object.keys(PALETTES3).map(k=>`<button class="mini ${SET.palette===k?'on':''}" data-pal="${k}" type="button">${PALETTES3[k].name}</button>`).join('')}</div>
+    <p class="xlabel">Challenge a friend</p>
+    <p class="xhint">Make a puzzle from your own word and share the link. Your friend plays your word.</p>
+    <div class="xrow"><input id="chWord" class="xinput" maxlength="5" placeholder="your word" autocomplete="off" style="max-width:180px;text-transform:uppercase"><button class="mini" id="chMake" type="button">Make link</button></div>
+    <textarea id="chLink" class="xtext" rows="2" readonly placeholder="The challenge link appears here."></textarea>`;
+  B.appendChild(extra);
+  B.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{SET.sound_preset=b.dataset.preset;saveSettings();renderSettings()});
+  B.querySelectorAll('[data-pal]').forEach(b=>{if(PALETTES3[b.dataset.pal])b.onclick=()=>{SET.palette=b.dataset.pal;saveSettings();applyPalette();renderSettings()}});
+  B.querySelector('#chMake').onclick=()=>{
+    const w=(B.querySelector('#chWord').value||'').toLowerCase().replace(/[^a-z]/g,'');
+    if(w.length!==WORD_LENGTH||!ALLOWED.has(w)){toast('Pick a real five-letter word');return}
+    const code=btoa(w).replace(/=+$/,'');
+    B.querySelector('#chLink').value=location.href.split('#')[0]+'#challenge='+code;
+  };
+};
+
+/* ---------- Challenge links: open a friend's word from the URL ---------- */
+function readChallenge(){
+  const m=location.hash.match(/challenge=([A-Za-z0-9+/]+)/);
+  if(!m)return null;
+  try{
+    const w=atob(m[1]).toLowerCase();
+    return w.length===WORD_LENGTH&&/^[a-z]+$/.test(w)?w:null;
+  }catch(e){return null}
+}
+const _chooseAnswer10=chooseAnswer;
+chooseAnswer=function(){
+  if(!challengeWord)return _chooseAnswer10();
+  answer=challengeWord;
+  challengeWord=null;
+};
+let challengeWord=readChallenge();
+if(challengeWord){
+  toast('A friend has challenged you to a puzzle!');
+  history.replaceState(null,'',location.href.split('#')[0]);
+}
+
+/* ---------- Keyboard shortcuts sheet ---------- */
+const shortcutsModal=makeModal('shortcutsModal','Keyboard shortcuts');
+shortcutsModal.querySelector('.xbody').innerHTML=`
+  <div class="row-line"><span>Type a letter</span><b>add to guess</b></div>
+  <div class="row-line"><span>Backspace</span><b>remove a letter</b></div>
+  <div class="row-line"><span>Enter</span><b>submit guess</b></div>
+  <div class="row-line"><span>Alt + H</span><b>reveal a hint</b></div>
+  <div class="row-line"><span>Alt + S</span><b>open settings</b></div>
+  <div class="row-line"><span>Alt + T</span><b>open trophies</b></div>
+  <div class="row-line"><span>Escape</span><b>close any window</b></div>
+  <div class="row-line"><span>?</span><b>this sheet</b></div>`;
+document.addEventListener('keydown',e=>{
+  if(document.querySelector('.modal-backdrop.open'))return;
+  if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;
+  const k=e.key.toLowerCase();
+  // plain letters are guesses, so the shortcuts use Alt
+  if(e.altKey&&k==='h'){e.preventDefault();giveHint()}
+  else if(e.altKey&&k==='s'){e.preventDefault();renderSettings();openModal('settingsModal')}
+  else if(e.altKey&&k==='t'){e.preventDefault();renderTrophies();openModal('trophyModal')}
+  else if(e.key==='?'){openModal('shortcutsModal')}
+});
+document.getElementById('xtools').appendChild(Object.assign(document.createElement('button'),{className:'mini',id:'xKeysBtn',type:'button',textContent:'⌨ Keys'}));
+document.getElementById('xKeysBtn').onclick=()=>openModal('shortcutsModal');
+
+/* ---------- Letter heatmap: which letters you rely on most ---------- */
+function letterHeat(hist){
+  const counts={};
+  for(const h of hist)for(const w of (h.words||[]))for(const ch of w)counts[ch]=(counts[ch]||0)+1;
+  return counts;
+}
+function heatRows(counts){
+  const max=Math.max(1,...Object.values(counts));
+  return 'abcdefghijklmnopqrstuvwxyz'.split('').filter(c=>counts[c]).sort((a,b)=>counts[b]-counts[a]).slice(0,10)
+    .map(c=>`<div class="heat-row"><span>${c.toUpperCase()}</span><div class="heat-bar" style="width:${Math.round(counts[c]/max*100)}%"></div><b>${counts[c]}</b></div>`).join('');
+}
+const _renderHistory11=renderHistory;
+renderHistory=function(){
+  _renderHistory11();
+  const B=historyModal.querySelector('.xbody');
+  const hist=readJSON('history',[]);
+  const block=document.createElement('div');
+  block.innerHTML=`<p class="xlabel">Letters you guess most</p>${heatRows(letterHeat(hist))||'<p class="xhint">Guess some words to see your favourite letters.</p>'}`;
+  B.appendChild(block);
+  B.appendChild(trendBlock(hist));
+};
+
+/* ---------- Win-rate trend: a small canvas chart ---------- */
+function trendBlock(hist){
+  const wrap=document.createElement('div');
+  wrap.innerHTML='<p class="xlabel">Win rate over your last games</p>';
+  const cv=document.createElement('canvas');
+  cv.width=460;cv.height=140;
+  cv.style.cssText='width:100%;max-width:460px;height:140px;background:#0b0b0c;border-radius:8px';
+  wrap.appendChild(cv);
+  const games=hist.slice(0,30).reverse();
+  if(!games.length){
+    const p=document.createElement('p');p.className='xhint';p.textContent='Play a few puzzles to see your trend.';wrap.appendChild(p);
+    return wrap;
+  }
+  const ctx=cv.getContext('2d');
+  ctx.strokeStyle='#3a3a3c';ctx.lineWidth=1;
+  for(let y=0;y<=4;y++){ctx.beginPath();ctx.moveTo(30,20+y*25);ctx.lineTo(452,20+y*25);ctx.stroke()}
+  ctx.fillStyle='#9a9a9a';ctx.font='11px Arial';
+  ['100%','75%','50%','25%','0%'].forEach((t,i)=>ctx.fillText(t,2,24+i*25));
+  let wins=0;
+  const pts=games.map((h,i)=>{if(h.won)wins++;return{x:30+(games.length===1?211:i*(422/(games.length-1))),y:20+100-(wins/(i+1))*100}});
+  ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue('--correct')||'#538d4e';
+  ctx.lineWidth=2;ctx.beginPath();
+  pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+  ctx.stroke();
+  ctx.fillStyle='#fff';
+  pts.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,2.5,0,Math.PI*2);ctx.fill()});
+  return wrap;
+}
+
+/* ---------- Export the stats as CSV ---------- */
+function historyCsv(){
+  const rows=[['date','mode','hard','won','guesses','seconds','hints','answer']];
+  for(const h of readJSON('history',[]).slice().reverse()){
+    rows.push([new Date(h.t).toISOString(),h.mode,h.hard?'yes':'no',h.won?'yes':'no',h.won?h.n:'',h.secs||'',h.hints||0,h.answer]);
+  }
+  return rows.map(r=>r.join(',')).join('\n');
+}
+const _renderSettings11=renderSettings;
+renderSettings=function(){
+  _renderSettings11();
+  const B=settingsModal.querySelector('.xbody');
+  const btn=document.createElement('button');
+  btn.className='mini';btn.type='button';btn.textContent='Download history (CSV)';
+  btn.onclick=()=>{
+    const blob=new Blob([historyCsv()],{type:'text/csv'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download='wordle-history.csv';
+    document.body.appendChild(a);a.click();a.remove();
+  };
+  B.appendChild(Object.assign(document.createElement('div'),{className:'xrow'})).appendChild(btn);
+};
+
+/* ---------- Extra trophies ---------- */
+Object.assign(ACHV,{
+  century:  {name:'Centurion',       desc:'Play 100 puzzles',                 test:c=>c.played>=100},
+  streak10: {name:'Unstoppable',      desc:'Reach a streak of ten wins',       test:c=>c.streak>=10},
+  thrifty:  {name:'Thrifty',          desc:'Solve in four guesses with no hints', test:c=>c.last&&c.last.hints===0&&c.last.n<=4},
+  weekly:   {name:'Week Warrior',     desc:'Finish a Weekly Five',             test:c=>c.weeklyDone},
+  timed10:  {name:'Clock Beater',     desc:'Solve ten words in one timed run', test:c=>c.timedBest>=10}
+});
+
+/* ---------- Guess timing: average seconds per guess in the stats ---------- */
+const _openStats11=openStats;
+openStats=function(){
+  _openStats11();
+  const hist=readJSON('history',[]);
+  const timed=hist.filter(h=>h.secs&&h.n);
+  const perGuess=timed.length?(timed.reduce((a,h)=>a+h.secs/h.n,0)/timed.length).toFixed(1)+'s':'—';
+  const box=document.getElementById('xStatsExtra');
+  if(box)box.insertAdjacentHTML('beforeend',`<div class="row-line"><span>Average seconds per guess</span><b>${perGuess}</b></div>`);
+};
+
+/* trophies that depend on timed and weekly runs are checked when those runs end */
+const _chk11=checkAchievements;
+checkAchievements=function(ctx){
+  const st=getStats();
+  const wk=readJSON('weekly',{done:[]});
+  _chk11(Object.assign({wins:st.wins,played:st.played,streak:st.currentStreak,last:null,
+    weeklyDone:wk.done.length>=5&&wk.done.every(d=>d.won),timedBest:readJSON('timedBest',0)},ctx||{}));
+};
+const _endTimed11=endTimed;
+endTimed=function(){_endTimed11();checkAchievements({})};
+const _nextWeekly11=nextWeekly;
+nextWeekly=function(){_nextWeekly11();checkAchievements({})};
+
+/* ================= WORDLE EXTENSION 4: daily countdown, weekday chart, result image, accessibility, system theme ================= */
+
+/* ---------- Countdown to the next daily word ---------- */
+function timeToNextDaily(){
+  const now=new Date();
+  const next=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  const ms=next-now;
+  const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000);
+  return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+const countdownEl=document.createElement('div');
+countdownEl.id='dailyCountdown';
+countdownEl.className='xhint';
+countdownEl.style.cssText='text-align:center;margin:0 0 4px';
+document.getElementById('dailyMode').closest('.modes').after(countdownEl);
+setInterval(()=>{countdownEl.textContent='Next daily word in '+timeToNextDaily()},1000);
+countdownEl.textContent='Next daily word in '+timeToNextDaily();
+
+/* ---------- Weekday chart in the history window ---------- */
+function weekdayCounts(hist){
+  const names=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const counts=[0,0,0,0,0,0,0];
+  for(const h of hist)counts[new Date(h.t).getDay()]++;
+  return names.map((n,i)=>({n,c:counts[i]}));
+}
+function weekdayBlock(hist){
+  const rows=weekdayCounts(hist);
+  const max=Math.max(1,...rows.map(r=>r.c));
+  const wrap=document.createElement('div');
+  wrap.innerHTML='<p class="xlabel">Puzzles by weekday</p>'+rows.map(r=>`<div class="heat-row"><span>${r.n}</span><div class="heat-bar" style="width:${Math.max(2,Math.round(r.c/max*100))}%"></div><b>${r.c}</b></div>`).join('');
+  return wrap;
+}
+const _renderHistory12=renderHistory;
+renderHistory=function(){
+  _renderHistory12();
+  historyModal.querySelector('.xbody').appendChild(weekdayBlock(readJSON('history',[])));
+};
+
+/* ---------- Save the most recent result as a PNG ---------- */
+function resultImage(entry){
+  const cell=44,gap=6,pad=24;
+  const rows=(entry.grid||'').split('\n').filter(Boolean);
+  const width=pad*2+WORD_LENGTH*cell+(WORD_LENGTH-1)*gap;
+  const height=pad*2+70+rows.length*(cell+gap);
+  const cv=document.createElement('canvas');
+  cv.width=width;cv.height=height;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#121213';ctx.fillRect(0,0,width,height);
+  ctx.fillStyle='#ffffff';ctx.font='bold 22px Georgia';ctx.textAlign='center';
+  ctx.fillText('Wordle Unlimited',width/2,pad+18);
+  ctx.font='14px Arial';ctx.fillStyle='#b0b0b0';
+  ctx.fillText((entry.won?entry.n:'X')+'/'+MAX_ROWS+(entry.hard?' · hard':'')+(entry.mode==='daily'?' · daily':''),width/2,pad+44);
+  const colours={'🟩':'#538d4e','🟨':'#b59f3b','⬛':'#3a3a3c'};
+  rows.forEach((line,r)=>{
+    [...line].forEach((sq,c)=>{
+      ctx.fillStyle=colours[sq]||'#3a3a3c';
+      const x=pad+c*(cell+gap),y=pad+70+r*(cell+gap);
+      ctx.beginPath();
+      ctx.roundRect?ctx.roundRect(x,y,cell,cell,6):ctx.rect(x,y,cell,cell);
+      ctx.fill();
+    });
+  });
+  return cv;
+}
+function saveResultImage(){
+  const hist=readJSON('history',[]);
+  const last=hist[0];
+  if(!last||!last.grid){toast('Finish a puzzle first');return}
+  resultImage(last).toBlob(blob=>{
+    if(!blob){toast('Could not make the image');return}
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download='wordle-result.png';
+    document.body.appendChild(a);a.click();a.remove();
+    toast('Image saved');
+  });
+}
+const _renderSettings12=renderSettings;
+renderSettings=function(){
+  _renderSettings12();
+  const B=settingsModal.querySelector('.xbody');
+  const btn=document.createElement('button');
+  btn.className='mini';btn.type='button';btn.textContent='Save last result as image';
+  btn.onclick=saveResultImage;
+  B.appendChild(Object.assign(document.createElement('div'),{className:'xrow'})).appendChild(btn);
+};
+
+/* ---------- Haptics and screen-reader announcements ---------- */
+const _showMessage9=showMessage;
+showMessage=function(text){
+  _showMessage9(text);
+  message.setAttribute('aria-live','assertive');
+};
+const _shakeRow9=shakeRow;
+shakeRow=function(){
+  if(navigator.vibrate)navigator.vibrate(40);
+  _shakeRow9();
+};
+const _revealGuess12=revealGuess;
+revealGuess=function(guess,result,callback){
+  _revealGuess12(guess,result,()=>{
+    const words=result.map((r,i)=>guess[i].toUpperCase()+' '+(r==='correct'?'correct':r==='present'?'in the word':'not in the word'));
+    const live=document.getElementById('srLive')||(()=>{const d=document.createElement('div');d.id='srLive';d.setAttribute('aria-live','polite');d.className='sr-only';document.body.appendChild(d);return d})();
+    live.textContent='Guess '+guess.toUpperCase()+': '+words.join(', ');
+  });
+};
+
+/* ---------- System option: switch to high contrast when the system asks for more contrast ---------- */
+const _renderSettings13=renderSettings;
+renderSettings=function(){
+  _renderSettings13();
+  const B=settingsModal.querySelector('.xbody');
+  const on=SET.followSystem===true;
+  const row=document.createElement('div');
+  row.className='xrow';
+  row.innerHTML=`<button class="mini ${on?'on':''}" type="button" id="sysTheme">${on?'Using system contrast setting':'Use system contrast setting'}</button>`;
+  B.appendChild(row);
+  B.querySelector('#sysTheme').onclick=()=>{
+    SET.followSystem=!on;saveSettings();
+    applySystemPalette();
+    renderSettings();
+  };
+};
+function applySystemPalette(){
+  const more=SET.followSystem&&window.matchMedia&&window.matchMedia('(prefers-contrast: more)').matches;
+  document.body.dataset.palette=more?'hc':SET.palette;
+}
+if(window.matchMedia){
+  window.matchMedia('(prefers-contrast: more)').addEventListener?.('change',applySystemPalette);
+}
+applySystemPalette();
+
+/* ---------- Small styles for the new pieces ---------- */
+(function(){
+  const st=document.createElement('style');
+  st.textContent='.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}#dailyCountdown{letter-spacing:.5px}';
+  document.head.appendChild(st);
+})();
+
+/* ================= WORDLE EXTENSION 5: archive of past daily words ================= */
+
+/* the same date hash the daily puzzle uses, applied to any earlier date */
+function dailyWordOn(date){
+  const key=date.getFullYear()+'-'+(date.getMonth()+1)+'-'+date.getDate();
+  let h=0;
+  for(const ch of key)h=(h*31+ch.charCodeAt(0))>>>0;
+  return ANSWERS[h%ANSWERS.length];
+}
+const archiveModal=makeModal('archiveModal','Daily archive');
+function renderArchive(){
+  const B=archiveModal.querySelector('.xbody');
+  const hist=readJSON('history',[]);
+  const rows=[];
+  for(let i=1;i<=14;i++){
+    const d=new Date(Date.now()-i*864e5);
+    const word=dailyWordOn(d);
+    const played=hist.find(h=>h.mode==='archive'&&h.answer===word&&new Date(h.t).toDateString()===new Date().toDateString());
+    const daily=hist.find(h=>h.mode==='daily'&&h.answer===word);
+    const status=daily?(daily.won?'solved in '+daily.n:'missed as a daily'):'not played as a daily';
+    rows.push(`<div class="row-line"><span>${d.toDateString()}</span><b>${status}</b></div>
+      <div class="xrow"><button class="mini" type="button" data-arch="${word}" data-label="${d.toDateString()}">${played?'Play again':'Play this word'}</button></div>`);
+  }
+  B.innerHTML=`<p class="xhint">Replay the daily words from the last two weeks. Archive games count toward your history but not your daily streak.</p>${rows.join('')}`;
+  B.querySelectorAll('[data-arch]').forEach(b=>b.onclick=()=>{closeModal('archiveModal');startArchive(b.dataset.arch,b.dataset.label)});
+}
+function startArchive(word,label){
+  mode='archive';
+  vsDestroy();
+  answer=word;
+  $('newGameButton').hidden=true;
+  setModeButtons();
+  resetBoard();
+  timedLabel.hidden=false;
+  timedLabel.textContent='Archive · '+label;
+}
+const _finish13=finishSolo;
+finishSolo=function(won){
+  if(mode!=='archive'){_finish13(won);return}
+  _finish13(won);      // records the game while mode is still 'archive'
+  mode='solo';setModeButtons();
+  timedLabel.textContent='Archive game finished';
+  $('newGameButton').hidden=false;
+};
+(function(){
+  const b=Object.assign(document.createElement('button'),{className:'mini',id:'xArchiveBtn',type:'button',textContent:'🗂 Archive'});
+  document.getElementById('xtools').appendChild(b);
+  b.onclick=()=>{renderArchive();openModal('archiveModal')};
+})();
+
+/* ---------- Trophies that look at the history ---------- */
+Object.assign(ACHV,{
+  archivist: {name:'Archivist',     desc:'Play five archive games',          test:c=>c.archiveGames>=5},
+  hardcore:  {name:'Hardcore',      desc:'Win ten hard-mode games',          test:c=>c.hardWins>=10},
+  nightOwl:  {name:'Night Owl',     desc:'Win a puzzle between midnight and four in the morning', test:c=>c.last&&new Date(c.last.t).getHours()<4},
+  marathon:  {name:'Marathon',      desc:'Play ten puzzles in one day',      test:c=>c.todayPlayed>=10},
+  comeback:  {name:'Comeback',      desc:'Win right after two losses',       test:c=>c.comeback}
+});
+const _chk13=checkAchievements;
+checkAchievements=function(ctx){
+  const hist=readJSON('history',[]);
+  _chk13(Object.assign({
+    archiveGames:hist.filter(h=>h.mode==='archive').length,
+    hardWins:hist.filter(h=>h.hard&&h.won).length,
+    todayPlayed:hist.filter(h=>new Date(h.t).toDateString()===new Date().toDateString()).length,
+    // hist[0] is the game that just ended; it must be a win after two losses
+    comeback:Boolean(hist[0]&&hist[0].won&&hist[1]&&!hist[1].won&&hist[2]&&!hist[2].won)
+  },ctx||{}));
+};
+
+/* ---------- Clear the game history (stats and trophies are kept) ---------- */
+const _renderHistory13=renderHistory;
+renderHistory=function(){
+  _renderHistory13();
+  const B=historyModal.querySelector('.xbody');
+  const row=document.createElement('div');
+  row.className='xrow';
+  row.innerHTML='<button class="mini danger" id="clearHist" type="button">Clear game history</button>';
+  B.appendChild(row);
+  row.querySelector('#clearHist').onclick=()=>{
+    if(!confirm('Clear the list of past games? Your stats and trophies stay.'))return;
+    writeJSON('history',[]);
+    toast('History cleared');
+    renderHistory();
+  };
+};
 
 chooseAnswer();
 resetBoard();
