@@ -660,7 +660,7 @@ for(let i=0;i<7;i++){const pf=new THREE.Mesh(new THREE.SphereGeometry(.4+R()*.25
 }
 
 function storyHide(){story.arenaHidden=scene.children.filter(o=>o.geometry&&(o.geometry.type==='CircleGeometry'||o.geometry.type==='TorusGeometry'));story.arenaHidden.forEach(o=>o.visible=false);obs.forEach(o=>{if(o.m)o.m.visible=false})}
-function storyRestore(){story.on=false;storyLim=ARENA-1;story.arenaHidden.forEach(o=>o.visible=true);story.arenaHidden=[];obs.forEach(o=>{if(o.m)o.m.visible=true});
+function storyRestore(){story.on=false;storyLim=ARENA-1;storyWalls.length=0;story.arenaHidden.forEach(o=>o.visible=true);story.arenaHidden=[];obs.forEach(o=>{if(o.m)o.m.visible=true});
  story.floorG.visible=story.lotG.visible=story.cutG.visible=false;scene.fog=storyFog;scene.background=new THREE.Color(0x0a0d14);VM.visible=true;
  if(story.capEl){story.capEl.style.display='none';story.endEl.style.display='none'}}
 
