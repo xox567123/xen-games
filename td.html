@@ -3506,5 +3506,1058 @@ window.addEventListener("beforeunload",()=>{
 }
   </script>
 <!-- END MULTI-DEVICE CO-OP ADD-ON -->
+<!-- ZOMBIE DEFENSE EXPANSION: statistics, achievements, wave modifiers, popups, sounds, tips, shortcuts, missions -->
+<script>
+/* ===================================================================
+   ZOMBIE DEFENSE EXPANSION
+   Adds lifetime statistics, achievements, a run log, wave modifiers,
+   kill streaks and popups, sound cues, one-time tips, keyboard
+   shortcuts, extra missions, a wave banner and a statistics panel.
+   Every change wraps the original core function, so the base game
+   logic keeps running underneath unchanged.
+   =================================================================== */
+(function tdxExpansion(){
+"use strict";
+
+/* ---------- storage helpers (every read and write is guarded) ---------- */
+const TDX_STATS_KEY="xen_td_stats";
+const TDX_ACH_KEY="xen_td_ach";
+const TDX_TIP_KEY="xen_td_tips";
+const TDX_OPT_KEY="xen_td_opts";
+const TDX_RUN_KEY="xen_td_runs";
+
+function tdxLoad(key,fallback){
+  try{
+    const value=JSON.parse(localStorage.getItem(key));
+    return value&&typeof value==="object"?value:fallback;
+  }catch(error){
+    return fallback;
+  }
+}
+function tdxLoadList(key){
+  try{
+    const value=JSON.parse(localStorage.getItem(key));
+    return Array.isArray(value)?value:[];
+  }catch(error){
+    return [];
+  }
+}
+function tdxSave(key,value){
+  try{
+    localStorage.setItem(key,JSON.stringify(value));
+  }catch(error){}
+}
+function tdxEsc(text){
+  return String(text).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function tdxNice(type){
+  const tower=towerTypes[type];
+  if(tower)return tower.name;
+  return String(type).replace(/^\w/,ch=>ch.toUpperCase());
+}
+
+/* ---------- player options ---------- */
+const tdxOpts=Object.assign({sound:true,popups:true,hud:true,shortcuts:true},tdxLoad(TDX_OPT_KEY,{}));
+function tdxSaveOpts(){
+  tdxSave(TDX_OPT_KEY,tdxOpts);
+}
+
+/* ---------- lifetime statistics ---------- */
+function tdxBlankStats(){
+  return {
+    kills:0,
+    bosses:0,
+    bestStreak:0,
+    towersBuilt:0,
+    wavesCleared:0,
+    wavesWithLeaks:0,
+    modWavesCleared:0,
+    runs:0,
+    wins:0,
+    cleanWins:0,
+    hardWins:0,
+    losses:0,
+    quits:0,
+    bestWave:0,
+    bucksEarned:0,
+    goldEarned:0,
+    killsByType:{},
+    buildsByType:{}
+  };
+}
+const tdxStats=Object.assign(tdxBlankStats(),tdxLoad(TDX_STATS_KEY,{}));
+let tdxDirty=false;
+function tdxMarkDirty(){
+  tdxDirty=true;
+}
+function tdxFlush(){
+  if(!tdxDirty)return;
+  tdxDirty=false;
+  tdxSave(TDX_STATS_KEY,tdxStats);
+  tdxCheckAchievements(false);
+  tdxCheckMissions();
+  if(tdxPanel.classList.contains("open"))tdxRenderStats();
+}
+setInterval(tdxFlush,1500);
+
+/* ---------- achievements ---------- */
+const TDX_ACHIEVEMENTS=[
+  {id:"firstBlood",name:"First Blood",desc:"Defeat your first zombie.",ok:s=>s.kills>=1},
+  {id:"hundred",name:"Hundred Down",desc:"Defeat 100 zombies across all runs.",ok:s=>s.kills>=100},
+  {id:"thousand",name:"Thousand Down",desc:"Defeat 1,000 zombies across all runs.",ok:s=>s.kills>=1000},
+  {id:"tenThousand",name:"Plague Doctor",desc:"Defeat 10,000 zombies across all runs.",ok:s=>s.kills>=10000},
+  {id:"bossBreaker",name:"Boss Breaker",desc:"Defeat your first boss.",ok:s=>s.bosses>=1},
+  {id:"bossHunter",name:"Boss Hunter",desc:"Defeat 10 bosses.",ok:s=>s.bosses>=10},
+  {id:"architect",name:"Architect",desc:"Place 50 towers.",ok:s=>s.towersBuilt>=50},
+  {id:"engineer",name:"Engineer",desc:"Place 250 towers.",ok:s=>s.towersBuilt>=250},
+  {id:"variety",name:"Well Rounded",desc:"Defeat zombies of six different types.",ok:s=>Object.keys(s.killsByType).length>=6},
+  {id:"cleanWin",name:"Not One Through",desc:"Win a map without a single leaking wave.",ok:s=>s.cleanWins>=1},
+  {id:"hardWin",name:"Hard Mode Survivor",desc:"Win a map on Hard difficulty.",ok:s=>s.hardWins>=1},
+  {id:"marathon",name:"Marathon",desc:"Reach wave 30 in one run.",ok:s=>s.bestWave>=30},
+  {id:"veteran",name:"Veteran",desc:"Start 25 runs.",ok:s=>s.runs>=25},
+  {id:"adaptive",name:"Adaptive",desc:"Clear 10 modifier waves.",ok:s=>s.modWavesCleared>=10},
+  {id:"goldenAge",name:"Golden Age",desc:"Earn 10,000 gold from tower income.",ok:s=>s.goldEarned>=10000},
+  {id:"paidInFull",name:"Paid in Full",desc:"Earn 500 Zombie-Bucks from completed maps.",ok:s=>s.bucksEarned>=500},
+  {id:"unstoppable",name:"Unstoppable",desc:"Reach a 25 kill streak.",ok:s=>s.bestStreak>=25}
+];
+let tdxUnlocked=tdxLoad(TDX_ACH_KEY,{});
+function tdxCheckAchievements(announce){
+  let changed=false;
+  for(const ach of TDX_ACHIEVEMENTS){
+    if(tdxUnlocked[ach.id])continue;
+    if(!ach.ok(tdxStats))continue;
+    tdxUnlocked[ach.id]=Date.now();
+    changed=true;
+    if(announce){
+      tdxNotify("Achievement unlocked: "+ach.name+" - "+ach.desc,3200);
+      tdxSfx.achievement();
+    }
+  }
+  if(changed)tdxSave(TDX_ACH_KEY,tdxUnlocked);
+}
+
+/* ---------- extra missions (added to the core mission table) ---------- */
+Object.assign(missions,{
+  bossSlayer:{name:"Boss Slayer",description:"Defeat 10 bosses across all runs.",reward:120},
+  builder:{name:"Master Builder",description:"Place 150 towers across all runs.",reward:90},
+  cleanSweep:{name:"Clean Sweep",description:"Beat a map without a single leaking wave.",reward:110},
+  deepDive:{name:"Deep Dive",description:"Clear wave 25 in one run.",reward:120},
+  adaptive:{name:"Adapt and Overcome",description:"Clear 10 modifier waves across all runs.",reward:80}
+});
+function tdxCheckMissions(){
+  if(tdxStats.bosses>=10)completeMission("bossSlayer");
+  if(tdxStats.towersBuilt>=150)completeMission("builder");
+  if(tdxStats.modWavesCleared>=10)completeMission("adaptive");
+}
+
+/* ---------- notification queue (achievements, tips, modifier notices) ---------- */
+const tdxQueue=[];
+let tdxQueueBusy=false;
+let tdxNoticeEl=null;
+function tdxNotify(text,ms=2600){
+  tdxQueue.push({text,ms});
+  if(!tdxQueueBusy)tdxDrain();
+}
+function tdxDrain(){
+  const item=tdxQueue.shift();
+  if(!item){
+    tdxQueueBusy=false;
+    return;
+  }
+  tdxQueueBusy=true;
+  if(!tdxNoticeEl){
+    tdxNoticeEl=document.createElement("div");
+    tdxNoticeEl.className="tdx-notice";
+    document.body.appendChild(tdxNoticeEl);
+  }
+  tdxNoticeEl.textContent=item.text;
+  tdxNoticeEl.classList.add("show");
+  setTimeout(()=>{
+    tdxNoticeEl.classList.remove("show");
+    setTimeout(tdxDrain,300);
+  },item.ms);
+}
+
+/* ---------- one-time tips, shown once per browser ---------- */
+const tdxTips=tdxLoad(TDX_TIP_KEY,{});
+function tdxTip(id,text){
+  if(tdxTips[id])return;
+  tdxTips[id]=true;
+  tdxSave(TDX_TIP_KEY,tdxTips);
+  tdxNotify("Tip: "+text,4200);
+}
+
+/* ---------- sound cues (tiny synthesized blips, no audio files) ---------- */
+let tdxAudio=null;
+function tdxBeep(freq,dur,type="square",vol=.05,slideTo=0){
+  if(!tdxOpts.sound)return;
+  try{
+    if(!tdxAudio)tdxAudio=new (window.AudioContext||window.webkitAudioContext)();
+    if(tdxAudio.state==="suspended")tdxAudio.resume();
+    const t=tdxAudio.currentTime;
+    const osc=tdxAudio.createOscillator();
+    const gain=tdxAudio.createGain();
+    osc.type=type;
+    osc.frequency.setValueAtTime(freq,t);
+    if(slideTo)osc.frequency.linearRampToValueAtTime(slideTo,t+dur);
+    gain.gain.setValueAtTime(vol,t);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    osc.connect(gain);
+    gain.connect(tdxAudio.destination);
+    osc.start(t);
+    osc.stop(t+dur+.03);
+  }catch(error){}
+}
+const tdxSfx={
+  place(){tdxBeep(520,.08,"square",.04,780)},
+  leak(){tdxBeep(140,.3,"sawtooth",.07,70)},
+  waveClear(){
+    tdxBeep(523,.12,"triangle",.06);
+    setTimeout(()=>tdxBeep(659,.12,"triangle",.06),120);
+    setTimeout(()=>tdxBeep(784,.2,"triangle",.06),240);
+  },
+  streak(){tdxBeep(880,.09,"square",.04);setTimeout(()=>tdxBeep(1320,.12,"square",.04),90)},
+  boss(){tdxBeep(120,.6,"sawtooth",.06,50)},
+  achievement(){
+    tdxBeep(880,.14,"triangle",.06);
+    setTimeout(()=>tdxBeep(1320,.2,"triangle",.05),140);
+  },
+  mission(){
+    tdxBeep(659,.12,"triangle",.06);
+    setTimeout(()=>tdxBeep(988,.2,"triangle",.06),120);
+  }
+};
+
+/* ---------- wave modifiers: every third wave gets a rule set ---------- */
+const TDX_MODS=[
+  {id:"sprint",name:"Sprinters",desc:"Zombies move 30% faster.",speed:1.3,hp:1,shield:0,bounty:1},
+  {id:"tough",name:"Iron Hide",desc:"Zombies have 40% more health.",speed:1,hp:1.4,shield:0,bounty:1.1},
+  {id:"shell",name:"Shielded Horde",desc:"Every zombie absorbs one extra hit.",speed:1,hp:1,shield:1,bounty:1.05},
+  {id:"bounty",name:"Bounty Hunt",desc:"Zombies drop 50% more cash but are 10% tougher.",speed:1,hp:1.1,shield:0,bounty:1.5},
+  {id:"hurry",name:"Hurry Up",desc:"Zombies move 15% faster and drop 20% more cash.",speed:1.15,hp:1,shield:0,bounty:1.2}
+];
+function tdxModifierFor(w){
+  if(w<3||w%3!==0)return null;
+  return TDX_MODS[((w/3)-1)%TDX_MODS.length];
+}
+const _tdxCreateEnemy=createEnemy;
+createEnemy=function(type,progress,boss=false){
+  const enemy=_tdxCreateEnemy(type,progress,boss);
+  const mod=tdxModifierFor(wave);
+  if(mod&&!enemy.tdxModded){
+    enemy.tdxModded=true;
+    enemy.baseSpeed*=mod.speed;
+    enemy.health*=mod.hp;
+    enemy.maxHealth*=mod.hp;
+    enemy.shield=(enemy.shield||0)+mod.shield;
+    enemy.reward=Math.round(enemy.reward*mod.bounty);
+  }
+  return enemy;
+};
+
+/* ---------- wave banner under the top bar ---------- */
+const tdxHud=document.createElement("div");
+tdxHud.className="tdx-hud";
+tdxHud.style.display="none";
+message.parentNode.insertBefore(tdxHud,message.nextSibling);
+let tdxHudText="";
+function tdxUpdateHud(){
+  if(!currentMap||!gameActive||!tdxOpts.hud){
+    tdxHud.style.display="none";
+    return;
+  }
+  const mod=tdxModifierFor(wave);
+  let text="Wave "+wave+" · "+(mod?mod.name+": "+mod.desc:"Standard wave");
+  if(wave%10===0)text+=" · BOSS WAVE";
+  if(tdxRun)text+=" · Kills "+tdxRun.kills+" · Streak "+tdxStreak;
+  if(text!==tdxHudText){
+    tdxHudText=text;
+    tdxHud.textContent=text;
+  }
+  tdxHud.classList.toggle("mod",Boolean(mod));
+  tdxHud.classList.toggle("crit",health<=MAX_HEALTH*.25);
+  tdxHud.style.display="block";
+}
+
+/* ---------- floating popups drawn on the canvas ---------- */
+const tdxPops=[];
+function tdxPop(x,y,text,color,big){
+  if(!tdxOpts.popups||tdxPops.length>=60)return;
+  tdxPops.push({x,y,text,color,big:Boolean(big),born:performance.now()});
+}
+function tdxDrawPops(){
+  if(!tdxPops.length)return;
+  const now=performance.now();
+  for(let i=tdxPops.length-1;i>=0;i--){
+    const pop=tdxPops[i];
+    const age=(now-pop.born)/(pop.big?1400:900);
+    if(age>=1){
+      tdxPops.splice(i,1);
+      continue;
+    }
+    const y=pop.y-age*40;
+    ctx.save();
+    ctx.globalAlpha=1-age*.9;
+    ctx.font=pop.big?"bold 24px Arial":"bold 15px Arial";
+    ctx.textAlign="center";
+    ctx.lineWidth=4;
+    ctx.strokeStyle="rgba(0,0,0,.75)";
+    ctx.strokeText(pop.text,pop.x,y);
+    ctx.fillStyle=pop.color;
+    ctx.fillText(pop.text,pop.x,y);
+    ctx.restore();
+  }
+}
+
+/* ---------- run tracking and the run log ---------- */
+let tdxRun=null;
+let tdxStreak=0;
+let tdxStreakAt=0;
+let tdxWasRunning=false;
+let tdxWaveStartHealth=0;
+let tdxLastHealth=0;
+const tdxRunLog=tdxLoadList(TDX_RUN_KEY);
+function tdxNewRun(){
+  return {closed:false,kills:0,leakWaves:0,wavesCleared:0,wavesStarted:0,built:0,bestStreak:0,waves:[]};
+}
+function tdxLogRun(result){
+  if(!tdxRun)return;
+  const record={
+    map:currentMap?currentMap.name:"Unknown",
+    difficulty:difficultyData().name,
+    result:result,
+    wave:wave,
+    kills:tdxRun.kills,
+    leakWaves:tdxRun.leakWaves,
+    built:tdxRun.built,
+    bestStreak:tdxRun.bestStreak,
+    waves:tdxRun.waves.slice(-40),
+    date:new Date().toLocaleDateString()
+  };
+  tdxRunLog.unshift(record);
+  tdxRunLog.length=Math.min(tdxRunLog.length,12);
+  tdxSave(TDX_RUN_KEY,tdxRunLog);
+  tdxNotify("Run over ("+result+"): "+record.kills+" kills, wave "+record.wave+", "+record.leakWaves+" leaking waves",3400);
+}
+function tdxCloseRun(result){
+  if(!tdxRun||tdxRun.closed)return false;
+  tdxRun.closed=true;
+  tdxLogRun(result);
+  tdxMarkDirty();
+  tdxFlush();
+  return true;
+}
+
+const _tdxStartMap=startMap;
+startMap=function(index,difficulty){
+  _tdxStartMap.apply(this,arguments);
+  if(!currentMap)return;
+  tdxRun=tdxNewRun();
+  tdxStreak=0;
+  tdxWasRunning=false;
+  tdxLastHealth=health;
+  tdxStats.runs++;
+  tdxMarkDirty();
+  tdxFlush();
+};
+
+const _tdxReturnToLobby=returnToLobby;
+returnToLobby=function(){
+  if(tdxCloseRun("Abandoned")){
+    tdxStats.quits++;
+    tdxMarkDirty();
+    tdxFlush();
+  }
+  tdxRun=null;
+  return _tdxReturnToLobby.apply(this,arguments);
+};
+
+const _tdxEndGame=endGame;
+endGame=function(){
+  if(tdxCloseRun("Lost")){
+    tdxStats.losses++;
+    tdxMarkDirty();
+    tdxFlush();
+  }
+  _tdxEndGame.apply(this,arguments);
+};
+
+const _tdxCompleteMap=completeMap;
+completeMap=function(){
+  const hard=currentDifficulty==="hard";
+  const bucks=difficultyData().bucks;
+  const clean=Boolean(tdxRun&&tdxRun.leakWaves===0);
+  if(tdxRun&&!tdxRun.closed){
+    tdxStats.wins++;
+    if(clean)tdxStats.cleanWins++;
+    if(hard)tdxStats.hardWins++;
+    tdxStats.bucksEarned+=bucks;
+    if(clean)completeMission("cleanSweep");
+    tdxCloseRun("Won");
+  }
+  _tdxCompleteMap.apply(this,arguments);
+};
+
+/* ---------- wave lifecycle ---------- */
+function tdxOnWaveStart(){
+  tdxWaveStartHealth=health;
+  tdxBeginWaveLog();
+  if(tdxRun)tdxRun.wavesStarted++;
+  if(wave>tdxStats.bestWave){
+    tdxStats.bestWave=wave;
+    tdxMarkDirty();
+  }
+  const mod=tdxModifierFor(wave);
+  if(mod){
+    tdxNotify("Modifier wave "+wave+": "+mod.name+". "+mod.desc,2800);
+    tdxTip("modifier","Modifier waves change the rules for one wave. The banner under the top bar shows what is coming.");
+  }
+  if(wave%10===0){
+    tdxSfx.boss();
+    tdxTip("boss","Boss waves end with a tough zombie. Stack slow and splash towers before it arrives.");
+  }
+  tdxBeep(196,.25,"sawtooth",.05,262);
+}
+function tdxWatchFrame(){
+  if(!currentMap){
+    tdxWasRunning=false;
+    return;
+  }
+  if(waveRunning&&!tdxWasRunning){
+    tdxWasRunning=true;
+    tdxOnWaveStart();
+  }else if(!waveRunning&&tdxWasRunning){
+    tdxWasRunning=false;
+  }
+  if(health<tdxLastHealth-.5&&gameActive){
+    tdxSfx.leak();
+    tdxHud.classList.remove("flash");
+    void tdxHud.offsetWidth;
+    tdxHud.classList.add("flash");
+    tdxTip("leak","A zombie reached the base. Health is shown in the bar at the top; heal towers and farms help recover it.");
+  }
+  tdxLastHealth=health;
+}
+
+const _tdxFinishWave=finishWave;
+finishWave=function(){
+  const cleared=wave;
+  const mod=tdxModifierFor(cleared);
+  const leaked=health<tdxWaveStartHealth;
+  let income=0;
+  for(const tower of towers)income+=tower.income||0;
+  tdxStats.goldEarned+=income;
+  tdxStats.wavesCleared++;
+  if(mod)tdxStats.modWavesCleared++;
+  if(leaked){
+    tdxStats.wavesWithLeaks++;
+    if(tdxRun)tdxRun.leakWaves++;
+  }
+  if(tdxRun)tdxRun.wavesCleared++;
+  if(cleared>=25)completeMission("deepDive");
+  tdxMarkDirty();
+  tdxSfx.waveClear();
+  _tdxFinishWave.apply(this,arguments);
+  tdxFlush();
+};
+
+/* ---------- combat hooks ---------- */
+const _tdxKillEnemy=killEnemy;
+killEnemy=function(enemy){
+  const wasDead=enemy.dead;
+  const isBoss=Boolean(enemy.boss);
+  const type=enemy.type;
+  const reward=enemy.reward;
+  let spot=null;
+  try{
+    if(currentMap&&enemy.progress>=0)spot=getPathPosition(enemy.progress);
+  }catch(error){
+    spot=null;
+  }
+  _tdxKillEnemy(enemy);
+  if(wasDead||!enemy.dead)return;
+  tdxStats.kills++;
+  tdxStats.killsByType[type]=(tdxStats.killsByType[type]||0)+1;
+  if(isBoss)tdxStats.bosses++;
+  if(tdxRun)tdxRun.kills++;
+  tdxStreak=performance.now()-tdxStreakAt<3000?tdxStreak+1:1;
+  tdxStreakAt=performance.now();
+  if(tdxRun&&tdxStreak>tdxRun.bestStreak)tdxRun.bestStreak=tdxStreak;
+  if(tdxStreak>tdxStats.bestStreak){
+    tdxStats.bestStreak=tdxStreak;
+  }
+  tdxMarkDirty();
+  if(spot){
+    if(isBoss){
+      tdxPop(spot.x,spot.y-14,"BOSS DOWN!","#ffd54f",true);
+    }else{
+      tdxPop(spot.x,spot.y-10,"+"+reward,"#c8e6c9",false);
+    }
+  }
+  if([10,25,50,100].includes(tdxStreak)){
+    tdxPop(WIDTH/2,90,"STREAK x"+tdxStreak,"#ff8a65",true);
+    tdxSfx.streak();
+  }
+  if(isBoss)tdxSfx.boss();
+};
+
+const _tdxPlaceTower=placeTower;
+placeTower=function(type,x,y){
+  const before=towers.length;
+  const result=_tdxPlaceTower.apply(this,arguments);
+  if(towers.length>before){
+    tdxStats.towersBuilt++;
+    tdxStats.buildsByType[type]=(tdxStats.buildsByType[type]||0)+1;
+    if(tdxRun)tdxRun.built++;
+    tdxSfx.place();
+    tdxMarkDirty();
+    tdxTip("firstTower","Click a placed tower to upgrade it, sell it or change its targeting.");
+    if(type==="farm")tdxTip("farm","Farms pay income after every wave. Place them early to compound.");
+  }
+  return result;
+};
+
+/* ---------- frame hook: draws popups and watches wave state ---------- */
+const _tdxDraw=draw;
+draw=function(){
+  _tdxDraw.apply(this,arguments);
+  tdxWatchFrame();
+  tdxUpdateHud();
+  tdxDrawPops();
+};
+
+/* ---------- keyboard shortcuts ---------- */
+addEventListener("keydown",event=>{
+  if(event.ctrlKey||event.metaKey||event.altKey)return;
+  const tag=event.target&&event.target.tagName;
+  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
+  if(event.key==="m"||event.key==="M"){
+    tdxOpts.sound=!tdxOpts.sound;
+    tdxSaveOpts();
+    tdxNotify("Sound "+(tdxOpts.sound?"on":"off"),1500);
+    return;
+  }
+  if(!tdxOpts.shortcuts)return;
+  if(tdxPanel.classList.contains("open")){
+    if(event.key==="Escape")tdxPanel.classList.remove("open");
+    return;
+  }
+  if(!currentMap||!gameActive||paused)return;
+  if(event.code==="Space"){
+    event.preventDefault();
+    if(!waveRunning&&!startButton.disabled)startButton.click();
+    return;
+  }
+  if(/^[1-9]$/.test(event.key)){
+    const buttons=towerBar.querySelectorAll("button[data-tower]");
+    const button=buttons[Number(event.key)-1];
+    if(button&&!button.disabled)button.click();
+  }
+});
+
+/* ---------- statistics panel (opened from the lobby) ---------- */
+const tdxPanel=document.createElement("div");
+tdxPanel.id="tdxStatsPanel";
+tdxPanel.className="tdx-overlay";
+tdxPanel.innerHTML='<div class="tdx-card"><div class="tdx-head"><h2>Zombie Defense Statistics</h2><button id="tdxClose" class="tdx-btn" type="button">Close</button></div><div id="tdxBody"></div></div>';
+document.body.appendChild(tdxPanel);
+const tdxBody=tdxPanel.querySelector("#tdxBody");
+tdxPanel.querySelector("#tdxClose").addEventListener("click",()=>tdxPanel.classList.remove("open"));
+tdxPanel.addEventListener("click",event=>{
+  if(event.target===tdxPanel)tdxPanel.classList.remove("open");
+});
+
+function tdxCheck(key,label){
+  return '<label class="tdx-check"><input type="checkbox" data-opt="'+key+'"'+(tdxOpts[key]?" checked":"")+'> '+label+'</label>';
+}
+function tdxTopRows(obj,limit){
+  const rows=Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0,limit);
+  if(!rows.length)return '<tr><td colspan="2">Nothing recorded yet.</td></tr>';
+  return rows.map(([key,count])=>'<tr><td>'+tdxEsc(tdxNice(key))+'</td><td>'+Number(count).toLocaleString()+'</td></tr>').join("");
+}
+function tdxRunRows(){
+  if(!tdxRunLog.length)return '<tr><td colspan="5">No runs yet. Start a map to fill the log.</td></tr>';
+  return tdxRunLog.map(run=>'<tr><td>'+tdxEsc(run.map)+' <span class="tdx-dim">'+tdxEsc(run.difficulty)+'</span></td><td>'+tdxEsc(run.result)+'</td><td>Wave '+run.wave+'</td><td>'+run.kills+' kills</td><td>'+run.leakWaves+' leaks · streak '+run.bestStreak+'</td></tr>').join("");
+}
+function tdxModRows(){
+  return TDX_MODS.map((mod,index)=>'<tr><td>'+tdxEsc(mod.name)+'</td><td>'+tdxEsc(mod.desc)+'</td><td>Waves '+(3*(index+1))+', '+(3*(index+1)+15)+', '+(3*(index+1)+30)+' ...</td></tr>').join("");
+}
+function tdxRenderStats(){
+  const s=tdxStats;
+  const cards=[
+    ["Zombies defeated",s.kills],
+    ["Bosses defeated",s.bosses],
+    ["Best kill streak",s.bestStreak],
+    ["Towers placed",s.towersBuilt],
+    ["Waves cleared",s.wavesCleared],
+    ["Best wave",s.bestWave],
+    ["Maps won",s.wins],
+    ["Clean wins",s.cleanWins],
+    ["Hard wins",s.hardWins],
+    ["Runs started",s.runs],
+    ["Runs lost",s.losses],
+    ["Runs abandoned",s.quits],
+    ["Modifier waves cleared",s.modWavesCleared],
+    ["Waves with leaks",s.wavesWithLeaks],
+    ["Gold from towers",s.goldEarned],
+    ["Zombie-Bucks from maps",s.bucksEarned]
+  ];
+  const cardHtml=cards.map(card=>'<div class="tdx-stat"><b>'+Number(card[1]).toLocaleString()+'</b><span>'+tdxEsc(card[0])+'</span></div>').join("");
+  const achHtml=TDX_ACHIEVEMENTS.map(ach=>{
+    const done=Boolean(tdxUnlocked[ach.id]);
+    return '<li class="'+(done?"done":"")+'"><b>'+(done?"✔ ":"🔒 ")+tdxEsc(ach.name)+'</b><span>'+tdxEsc(ach.desc)+'</span></li>';
+  }).join("");
+  const count=TDX_ACHIEVEMENTS.filter(ach=>tdxUnlocked[ach.id]).length;
+  tdxBody.innerHTML=
+    '<div class="tdx-grid">'+cardHtml+'</div>'+
+    '<h3>Achievements '+count+'/'+TDX_ACHIEVEMENTS.length+'</h3>'+
+    '<ul class="tdx-ach">'+achHtml+'</ul>'+
+    '<div class="tdx-two">'+
+      '<div><h3>Zombies by type</h3><table class="tdx-table">'+tdxTopRows(s.killsByType,8)+'</table></div>'+
+      '<div><h3>Towers built</h3><table class="tdx-table">'+tdxTopRows(s.buildsByType,8)+'</table></div>'+
+    '</div>'+
+    tdxBestHtml()+tdxBreakdownHtml()+'<h3>Recent runs</h3>'+
+    '<table class="tdx-table tdx-wide">'+tdxRunRows()+'</table>'+
+    '<h3>Wave modifiers</h3>'+
+    '<table class="tdx-table tdx-wide"><tr><td><b>Name</b></td><td><b>Rule</b></td><td><b>When</b></td></tr>'+tdxModRows()+'</table>'+
+    tdxGuideHtml()+'<h3>Settings</h3>'+
+    '<div class="tdx-opts">'+
+      tdxCheck("sound","Sound cues")+
+      tdxCheck("popups","Kill popups and streaks")+
+      tdxCheck("hud","Wave banner")+
+      tdxCheck("shortcuts","Keyboard shortcuts")+
+    '</div>'+
+    '<p class="tdx-hint">Space starts the next wave. 1 to 9 picks a tower from the tower bar. M mutes or unmutes sound. Escape closes this panel.</p>'+
+    '<div class="tdx-actions"><button id="tdxReset" class="tdx-btn danger" type="button">Reset statistics and achievements</button></div>';
+  tdxBody.querySelectorAll("input[data-opt]").forEach(input=>{
+    input.addEventListener("change",()=>{
+      tdxOpts[input.dataset.opt]=input.checked;
+      tdxSaveOpts();
+    });
+  });
+  tdxBody.querySelector("#tdxReset").addEventListener("click",()=>{
+    if(!confirm("Reset all Zombie Defense statistics, achievements and the run log? Missions and Zombie-Bucks are not affected."))return;
+    Object.assign(tdxStats,tdxBlankStats());
+    for(const key in tdxUnlocked)delete tdxUnlocked[key];
+    tdxRunLog.length=0;
+    tdxSave(TDX_STATS_KEY,tdxStats);
+    tdxSave(TDX_ACH_KEY,tdxUnlocked);
+    tdxSave(TDX_RUN_KEY,tdxRunLog);
+    tdxRenderStats();
+    tdxNotify("Statistics reset.",2000);
+  });
+}
+const tdxStatsButton=document.createElement("button");
+tdxStatsButton.id="tdxStatsButton";
+tdxStatsButton.className="tdx-btn";
+tdxStatsButton.type="button";
+tdxStatsButton.textContent="Statistics";
+tdxStatsButton.addEventListener("click",()=>{
+  tdxRenderStats();
+  tdxPanel.classList.add("open");
+});
+document.getElementById("lobbyButtons").appendChild(tdxStatsButton);
+
+/* ---------- more achievements (added to the same list) ---------- */
+TDX_ACHIEVEMENTS.push(
+  {id:"firstWin",name:"First Victory",desc:"Win your first map.",ok:s=>s.wins>=1},
+  {id:"tenWins",name:"Ten Victories",desc:"Win 10 maps.",ok:s=>s.wins>=10},
+  {id:"fiftyWins",name:"Fifty Victories",desc:"Win 50 maps.",ok:s=>s.wins>=50},
+  {id:"cleanSlate",name:"Clean Slate",desc:"Win 10 maps without a single leaking wave.",ok:s=>s.cleanWins>=10},
+  {id:"learningCurve",name:"Learning Curve",desc:"Lose five runs. Every loss teaches something.",ok:s=>s.losses>=5},
+  {id:"tacticalRetreat",name:"Tactical Retreat",desc:"Leave five runs early to rethink your plan.",ok:s=>s.quits>=5},
+  {id:"waveVeteran",name:"Wave Veteran",desc:"Clear 500 waves across all runs.",ok:s=>s.wavesCleared>=500},
+  {id:"modMaster",name:"Modifier Master",desc:"Clear 50 modifier waves.",ok:s=>s.modWavesCleared>=50},
+  {id:"streakLord",name:"Streak Lord",desc:"Reach a 50 kill streak.",ok:s=>s.bestStreak>=50},
+  {id:"fiveHundred",name:"Five Hundred Down",desc:"Defeat 500 zombies across all runs.",ok:s=>s.kills>=500},
+  {id:"bossHunter50",name:"Boss Nemesis",desc:"Defeat 50 bosses.",ok:s=>s.bosses>=50},
+  {id:"goldRush",name:"Gold Rush",desc:"Earn 5,000 gold from tower income.",ok:s=>s.goldEarned>=5000},
+  {id:"bigSpender",name:"Big Spender",desc:"Place 500 towers.",ok:s=>s.towersBuilt>=500}
+);
+
+/* ---------- more missions ---------- */
+Object.assign(missions,{
+  goldRush:{name:"Gold Rush",description:"Earn 5,000 gold from tower income across all runs.",reward:100},
+  victoryLap:{name:"Victory Lap",description:"Win 10 maps.",reward:150},
+  bossNemesis:{name:"Boss Nemesis",description:"Defeat 50 bosses across all runs.",reward:200}
+});
+const _tdxCheckMissionsBase=tdxCheckMissions;
+tdxCheckMissions=function(){
+  _tdxCheckMissionsBase();
+  if(tdxStats.goldEarned>=5000)completeMission("goldRush");
+  if(tdxStats.wins>=10)completeMission("victoryLap");
+  if(tdxStats.bosses>=50)completeMission("bossNemesis");
+};
+
+/* ---------- forecast: the next three waves at a glance ---------- */
+const tdxForecastEl=document.createElement("div");
+tdxForecastEl.className="tdx-forecast";
+tdxForecastEl.style.display="none";
+tdxHud.parentNode.insertBefore(tdxForecastEl,tdxHud.nextSibling);
+let tdxForecastText="";
+function tdxBuildForecast(){
+  const parts=[];
+  for(let i=0;i<3;i++){
+    const w=wave+i;
+    const mod=tdxModifierFor(w);
+    const boss=w%10===0;
+    let label="Wave "+w;
+    if(boss)label+=" (boss)";
+    if(mod)label+=" · "+mod.name;
+    parts.push(label);
+  }
+  return "Next: "+parts.join("   |   ");
+}
+function tdxUpdateForecast(){
+  if(!currentMap||!gameActive||!tdxOpts.hud){
+    tdxForecastEl.style.display="none";
+    return;
+  }
+  const text=tdxBuildForecast();
+  if(text!==tdxForecastText){
+    tdxForecastText=text;
+    tdxForecastEl.textContent=text;
+  }
+  tdxForecastEl.style.display="block";
+}
+const _tdxDrawForecast=draw;
+draw=function(){
+  _tdxDrawForecast.apply(this,arguments);
+  tdxUpdateForecast();
+};
+
+/* ---------- critical health: a heartbeat and a tip when the base is nearly gone ---------- */
+tdxSfx.heartbeat=function(){
+  tdxBeep(74,.16,"sine",.12);
+  setTimeout(()=>tdxBeep(66,.14,"sine",.1),190);
+};
+setInterval(()=>{
+  if(!currentMap||!gameActive||paused)return;
+  if(health>MAX_HEALTH*.25)return;
+  tdxSfx.heartbeat();
+  tdxTip("critical","Base health is critical. Add towers near the exit, or heal towers before the next wave.");
+},1800);
+
+/* ---------- the rotating tip library shown in the lobby ---------- */
+const TDX_TIP_LIBRARY=[
+  "Farms pay out after every cleared wave. An early farm usually pays for itself.",
+  "Splash towers beat crowds. Single-target towers beat bosses.",
+  "Slow towers stretch the path. Put them where zombies bunch up near corners.",
+  "Poison ignores armor, which makes it strong against armored zombies.",
+  "Invisible zombies need a detector tower in range or they cannot be targeted.",
+  "Leaking one zombie is cheaper than losing a wave. Protect the exit first.",
+  "Use the Statistics panel to review how often each zombie type reached you.",
+  "Hard difficulty doubles the bounty but also raises every zombie's health.",
+  "Modifier waves are announced one wave ahead in the forecast line.",
+  "Sell a tower for a refund when a map changes its enemy mix late in the run.",
+  "Permanent upgrades in the lobby stack across every run you play.",
+  "Press 1 to 9 to pick towers quickly from the tower bar.",
+  "Space starts the next wave, so you can plan builds without clicking.",
+  "Splitters break into two smaller zombies. Chain towers handle the pieces well.",
+  "Healers should die first. Every zombie they heal is time you lose."
+];
+setTimeout(()=>{
+  if(currentMap)return;
+  const pick=TDX_TIP_LIBRARY[Math.floor(Math.random()*TDX_TIP_LIBRARY.length)];
+  tdxNotify("Did you know? "+pick,4600);
+},2500);
+
+/* ---------- guides for the statistics panel: enemies and towers ---------- */
+const TDX_ENEMY_GUIDE={
+  basic:"Standard zombie. Steady speed and no tricks. Any tower handles it early on.",
+  fast:"Runs quickly. Slow towers and ICE keep it in range longer.",
+  tank:"Heavy and slow. Sustained damage works best; Mortar and Frost Cannon do well.",
+  armored:"Takes reduced damage from normal hits. Use splash or poison to get around the shell.",
+  shielded:"Blocks the first hit with a shield. Plan for at least two shots.",
+  healer:"Restores health to nearby zombies. Kill it first when it appears.",
+  regenerator:"Heals itself over time. Burst damage beats slow chip damage.",
+  invisible:"Cannot be seen by most towers. Sniper, Ninja or Drone reveal it.",
+  splitter:"Splits in two when defeated. Chain and splash towers handle the pieces well."
+};
+function tdxEnemyRows(){
+  const seen=Object.keys(tdxStats.killsByType);
+  const types=Array.from(new Set(["basic",...Object.keys(TDX_ENEMY_GUIDE),...seen]));
+  return types.map(type=>{
+    const guide=TDX_ENEMY_GUIDE[type]||"Unique zombie. Watch how it behaves on the path.";
+    const count=tdxStats.killsByType[type]||0;
+    return '<tr><td>'+tdxEsc(tdxNice(type))+'</td><td>'+tdxEsc(guide)+'</td><td>'+count.toLocaleString()+'</td></tr>';
+  }).join("");
+}
+function tdxTowerSpecials(tower){
+  const bits=[];
+  if(tower.splash)bits.push("splash "+tower.splash);
+  if(tower.chain)bits.push("chains "+tower.chain);
+  if(tower.pierce)bits.push("pierces "+tower.pierce);
+  if(tower.slow)bits.push("slows");
+  if(tower.poison)bits.push("poison "+tower.poison);
+  if(tower.burn)bits.push("burn "+tower.burn);
+  if(tower.income)bits.push("income "+tower.income+"/wave");
+  if(tower.heal)bits.push("heals "+tower.heal);
+  if(tower.detectInvisible)bits.push("sees invisible");
+  if(tower.nonAttacking)bits.push("support only");
+  return bits.length?bits.join(", "):"—";
+}
+function tdxTowerRows(){
+  return Object.entries(towerTypes).map(([id,tower])=>{
+    const rate=tower.rate?(Math.round(tower.rate*100)/100)+"/s":"—";
+    return '<tr><td>'+tower.icon+' '+tdxEsc(tower.name)+'</td><td>$'+tower.cost+'</td><td>'+(tower.damage||0)+'</td><td>'+(tower.range||0)+'</td><td>'+rate+'</td><td>'+tdxEsc(tdxTowerSpecials(tower))+'</td><td class="tdx-dim">'+tdxEsc(id)+'</td></tr>';
+  }).join("");
+}
+function tdxGuideHtml(){
+  return '<h3>Enemy guide</h3>'+
+    '<table class="tdx-table tdx-wide"><tr><td><b>Zombie</b></td><td><b>How to handle it</b></td><td><b>Defeated</b></td></tr>'+tdxEnemyRows()+'</table>'+
+    '<h3>Tower guide</h3>'+
+    '<table class="tdx-table tdx-wide"><tr><td><b>Tower</b></td><td><b>Cost</b></td><td><b>Damage</b></td><td><b>Range</b></td><td><b>Rate</b></td><td><b>Specials</b></td><td><b>Id</b></td></tr>'+tdxTowerRows()+'</table>';
+}
+
+/* ---------- extra styles for the forecast line and the guide tables ---------- */
+const tdxStyle2=document.createElement("style");
+tdxStyle2.textContent=`
+.tdx-forecast{max-width:960px;margin:0 auto 6px;padding:4px 12px;border-radius:8px;background:rgba(0,0,0,.25);color:#b0bec5;font:12px system-ui,Arial,sans-serif;text-align:center;}
+.tdx-hud.crit{background:rgba(198,40,40,.55);color:#fff;}
+.tdx-table td:nth-child(2){max-width:420px;}
+`;
+document.head.appendChild(tdxStyle2);
+
+/* ---------- personal best wave for each map ---------- */
+const TDX_BEST_KEY="xen_td_best";
+const tdxBestByMap=tdxLoad(TDX_BEST_KEY,{});
+function tdxRecordBest(){
+  if(!currentMap)return;
+  const key=currentMap.id;
+  const best=tdxBestByMap[key];
+  if(!best||wave>best.wave){
+    tdxBestByMap[key]={name:currentMap.name,wave:wave,difficulty:difficultyData().name};
+    tdxSave(TDX_BEST_KEY,tdxBestByMap);
+  }
+}
+function tdxBestHtml(){
+  const rows=Object.values(tdxBestByMap)
+    .sort((a,b)=>b.wave-a.wave)
+    .map(best=>'<tr><td>'+tdxEsc(best.name)+' <span class="tdx-dim">'+tdxEsc(best.difficulty)+'</span></td><td>Best wave '+best.wave+'</td></tr>')
+    .join("");
+  return '<h3>Best wave per map</h3><table class="tdx-table tdx-wide">'+(rows||'<tr><td>No maps played yet.</td></tr>')+'</table>';
+}
+
+/* ---------- wave by wave breakdown for the most recent run ---------- */
+function tdxBeginWaveLog(){
+  if(!tdxRun)return;
+  tdxRun.waves.push({wave:wave,mod:(tdxModifierFor(wave)||{name:"Standard"}).name,kills:0,startKills:tdxRun.kills,leaked:false,cleared:false});
+  if(tdxRun.waves.length>40)tdxRun.waves.shift();
+  tdxRecordBest();
+}
+const _tdxFinishWave3=finishWave;
+finishWave=function(){
+  const entry=tdxRun&&tdxRun.waves[tdxRun.waves.length-1];
+  if(entry&&!entry.cleared){
+    entry.cleared=true;
+    entry.kills=tdxRun.kills-entry.startKills;
+    entry.leaked=health<tdxWaveStartHealth;
+  }
+  _tdxFinishWave3.apply(this,arguments);
+  tdxRecordBest();
+};
+function tdxBreakdownHtml(){
+  const last=tdxRunLog[0];
+  if(!last||!last.waves||!last.waves.length){
+    return '<h3>Last run breakdown</h3><p class="tdx-hint">Play a run to see a wave by wave breakdown here.</p>';
+  }
+  const rows=last.waves.map(entry=>{
+    let status='<span class="tdx-dim">lost during this wave</span>';
+    if(entry.cleared)status=entry.leaked?'<span class="tdx-bad">leaked</span>':'<span class="tdx-good">clean</span>';
+    const kills=entry.cleared?entry.kills+' kills':'—';
+    return '<tr><td>Wave '+entry.wave+'</td><td>'+tdxEsc(entry.mod)+'</td><td>'+kills+'</td><td>'+status+'</td></tr>';
+  }).join("");
+  return '<h3>Last run breakdown ('+tdxEsc(last.map)+', '+tdxEsc(last.result)+')</h3>'+
+    '<table class="tdx-table tdx-wide"><tr><td><b>Wave</b></td><td><b>Rule</b></td><td><b>Kills</b></td><td><b>Result</b></td></tr>'+rows+'</table>';
+}
+
+/* ---------- styles for the breakdown table ---------- */
+const tdxStyle3=document.createElement("style");
+tdxStyle3.textContent=`
+.tdx-good{color:#a5d6a7;}
+.tdx-bad{color:#ef9a9a;}
+`;
+document.head.appendChild(tdxStyle3);
+
+/* ---------- lifetime summary strip under the lobby buttons ---------- */
+const tdxSummaryEl=document.createElement("div");
+tdxSummaryEl.className="tdx-summary";
+document.getElementById("lobbyButtons").insertAdjacentElement("afterend",tdxSummaryEl);
+function tdxRefreshSummary(){
+  const unlocked=TDX_ACHIEVEMENTS.filter(ach=>tdxUnlocked[ach.id]).length;
+  const text="Lifetime: "+tdxStats.kills.toLocaleString()+" zombies · "+tdxStats.bosses+" bosses · "+tdxStats.wins+" maps won · best wave "+tdxStats.bestWave+" · achievements "+unlocked+"/"+TDX_ACHIEVEMENTS.length;
+  if(tdxSummaryEl.textContent!==text)tdxSummaryEl.textContent=text;
+}
+setInterval(tdxRefreshSummary,1000);
+tdxRefreshSummary();
+
+/* ---------- forecast also shows your personal best on the current map ---------- */
+const _tdxBuildForecastBase=tdxBuildForecast;
+tdxBuildForecast=function(){
+  const best=currentMap&&tdxBestByMap[currentMap.id];
+  return _tdxBuildForecastBase()+(best?"   |   Your best here: wave "+best.wave:"");
+};
+
+/* ---------- press ? for a reminder of the shortcuts ---------- */
+addEventListener("keydown",event=>{
+  if(event.key!=="?")return;
+  const tag=event.target&&event.target.tagName;
+  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
+  tdxNotify("Space: next wave · 1 to 9: pick a tower · M: sound on or off · Escape: close panels",4200);
+});
+
+/* ---------- styles for the lobby strip ---------- */
+const tdxStyle4=document.createElement("style");
+tdxStyle4.textContent=`
+.tdx-summary{margin:10px auto 0;max-width:960px;text-align:center;color:#b0bec5;font:13px system-ui,Arial,sans-serif;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.2);}
+`;
+document.head.appendChild(tdxStyle4);
+
+/* ---------- styles for everything added above ---------- */
+const tdxStyle=document.createElement("style");
+tdxStyle.textContent=`
+.tdx-hud{position:relative;margin:6px auto;max-width:960px;padding:6px 12px;border-radius:8px;background:rgba(0,0,0,.4);color:#ffe082;font:600 14px system-ui,Arial,sans-serif;text-align:center;border:1px solid rgba(255,255,255,.12);}
+.tdx-hud.mod{border-color:#ffb300;color:#ffd54f;}
+.tdx-hud.flash{animation:tdxFlash .6s ease-out;}
+@keyframes tdxFlash{0%{background:rgba(198,40,40,.85)}100%{background:rgba(0,0,0,.4)}}
+.tdx-notice{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);max-width:min(560px,92vw);padding:10px 16px;border-radius:10px;background:#1b2630;color:#eceff1;font:14px system-ui,Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:900;text-align:center;}
+.tdx-notice.show{opacity:1;transform:translate(-50%,0);}
+.tdx-overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:950;padding:16px;}
+.tdx-overlay.open{display:flex;}
+.tdx-card{width:min(860px,100%);max-height:88vh;overflow:auto;background:#1e272e;color:#eceff1;border-radius:14px;padding:18px 20px;font:14px system-ui,Arial,sans-serif;box-shadow:0 18px 40px rgba(0,0,0,.6);}
+.tdx-head{display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.tdx-head h2{margin:0;font-size:20px;}
+.tdx-card h3{margin:18px 0 8px;font-size:15px;color:#90caf9;}
+.tdx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px;}
+.tdx-stat{background:#263238;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;}
+.tdx-stat b{font-size:20px;color:#fff;}
+.tdx-stat span{color:#b0bec5;font-size:12px;}
+.tdx-ach{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;}
+.tdx-ach li{background:#263238;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;color:#90a4ae;}
+.tdx-ach li.done{color:#c8e6c9;background:#1b3a2a;}
+.tdx-ach li span{font-size:12px;opacity:.85;}
+.tdx-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.tdx-table{width:100%;border-collapse:collapse;background:#263238;border-radius:8px;overflow:hidden;}
+.tdx-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top;}
+.tdx-table.tdx-wide td{font-size:13px;}
+.tdx-dim{color:#78909c;font-size:12px;}
+.tdx-opts{display:flex;flex-wrap:wrap;gap:10px 18px;}
+.tdx-check{display:flex;align-items:center;gap:6px;cursor:pointer;}
+.tdx-hint{color:#90a4ae;font-size:12px;margin:10px 0 0;}
+.tdx-actions{margin-top:14px;}
+.tdx-btn{background:#37474f;color:#eceff1;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font:600 13px system-ui,Arial,sans-serif;margin:2px;}
+.tdx-btn:hover{background:#455a64;}
+.tdx-btn.danger{background:#6d1b1b;}
+.tdx-btn.danger:hover{background:#8e2424;}
+@media (max-width:640px){.tdx-two{grid-template-columns:1fr;}.tdx-card{padding:14px;}}
+`;
+document.head.appendChild(tdxStyle);
+
+/* ---------- even more achievements ---------- */
+TDX_ACHIEVEMENTS.push(
+  {
+    id:"mapCollector",
+    name:"Map Collector",
+    desc:"Have a personal best recorded on five different maps.",
+    ok:()=>Object.keys(tdxBestByMap).length>=5
+  },
+  {
+    id:"persistent",
+    name:"Persistent",
+    desc:"Start 100 runs.",
+    ok:s=>s.runs>=100
+  },
+  {
+    id:"towerCollector",
+    name:"Tower Collector",
+    desc:"Place at least one of every tower type.",
+    ok:s=>Object.keys(towerTypes).every(id=>(s.buildsByType[id]||0)>=1)
+  },
+  {
+    id:"sniperAlley",
+    name:"Sniper Alley",
+    desc:"Defeat 100 invisible zombies.",
+    ok:s=>(s.killsByType.invisible||0)>=100
+  },
+  {
+    id:"splitDecision",
+    name:"Split Decision",
+    desc:"Defeat 100 splitter zombies.",
+    ok:s=>(s.killsByType.splitter||0)>=100
+  },
+  {
+    id:"healerHunt",
+    name:"Healer Hunt",
+    desc:"Defeat 100 healer zombies.",
+    ok:s=>(s.killsByType.healer||0)>=100
+  },
+  {
+    id:"bossSweep",
+    name:"Boss Sweep",
+    desc:"Defeat 25 bosses.",
+    ok:s=>s.bosses>=25
+  },
+  {
+    id:"perfectRecord",
+    name:"Perfect Record",
+    desc:"Win five maps in a row without a single leak.",
+    ok:s=>s.cleanWins>=5
+  }
+);
+
+/* ---------- more tips for the lobby rotation ---------- */
+TDX_TIP_LIBRARY.push(
+  "Lightning chains between zombies. Chain towers shine in dense crowds near the middle of the path.",
+  "Frost Cannon slows and splashes together. Pair it with a Mortar for a deadly combo.",
+  "Mortar shells are slow. Place them where the path bends so the shells land on zombies that stop there.",
+  "Recyclers return a little income each wave. They are worth it on long maps with many waves.",
+  "Waste Your Money is expensive, but it hits hard. Save for it only when the map is well under control.",
+  "Glue slows zombies a lot for a short time. Use it right before a boss reaches your towers.",
+  "Shotgunners deal their damage at close range. Put them near the path, not far back.",
+  "Ninja and Drone towers see invisible zombies. Keep one close to the exit on every map.",
+  "A Boomerang returns along the path, so it can hit the same zombie twice. Great for tough targets.",
+  "Watch the Last run breakdown in the Statistics panel to see which waves leaked."
+);
+
+/* ---------- export the statistics as a JSON file ---------- */
+function tdxExportStats(){
+  try{
+    const payload={
+      exportedAt:new Date().toISOString(),
+      stats:tdxStats,
+      achievements:tdxUnlocked,
+      bestByMap:tdxBestByMap,
+      runs:tdxRunLog
+    };
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="zombie-defense-stats.json";
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(()=>{
+      URL.revokeObjectURL(url);
+      link.remove();
+    },1000);
+    tdxNotify("Statistics exported.",2000);
+  }catch(error){
+    tdxNotify("Export is not available in this browser.",2600);
+  }
+}
+const tdxExportBtn=document.createElement("button");
+tdxExportBtn.id="tdxExport";
+tdxExportBtn.className="tdx-btn";
+tdxExportBtn.type="button";
+tdxExportBtn.textContent="Export JSON";
+tdxExportBtn.addEventListener("click",tdxExportStats);
+tdxPanel.querySelector(".tdx-head").insertBefore(tdxExportBtn,tdxPanel.querySelector("#tdxClose"));
+
+/* ---------- start-up: grant any achievements already earned, silently ---------- */
+tdxCheckAchievements(false);
+tdxSave(TDX_ACH_KEY,tdxUnlocked);
+})();
+</script>
 </body>
 </html>
